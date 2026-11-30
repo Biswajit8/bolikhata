@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b6b3a">
+  <title>BoliKhata · voice credit ledger</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>BoliKhata</h1>
+    <p>Say the udhaar while you pack it.</p>
+  </header>
+  <p id="notice" class="notice" hidden></p>
+
+  <section id="home">
+    <div class="languages" role="group" aria-label="Speech language">
+      <button type="button" data-lang="bn-IN">বাংলা</button>
+      <button type="button" data-lang="hi-IN">हिन्दी</button>
+      <button type="button" data-lang="en-IN">English</button>
+    </div>
+    <button type="button" id="mic">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg>
+      <span id="mic-label">Tap to speak</span>
+    </button>
+    <p id="status" role="status">Ready</p>
+    <p id="transcript" aria-live="polite"></p>
+
+    <div id="reply-card" class="card" hidden>
+      <p id="reply" aria-live="assertive"></p>
+      <div id="prompt"></div>
+      <div id="saved" hidden>
+        <p class="label">SMS preview (simulated, not sent)</p>
+        <p id="sms"></p>
+        <button type="button" id="undo">UNDO</button>
+      </div>
+      <button type="button" id="view-customer" class="link" hidden>View customer</button>
+    </div>
+
+    <p class="hint">Try: “Ramesh Das rice 2 kilo 120 udhaar” · “Mita 50 jama” · “Abdul ka kitna baaki”</p>
+
+    <h2>Last 5 entries</h2>
+    <ul id="recent"></ul>
+
+    <details>
+      <summary>All customers</summary>
+      <div id="customers" class="list"></div>
+    </details>
+
+    <details>
+      <summary>Test input</summary>
+      <form id="test-form">
+        <input id="test-input" autocomplete="off" placeholder="Type what you would say" aria-label="Test input">
+        <label class="check"><input type="checkbox" id="test-noisy"> Pretend it was noisy (low confidence)</label>
+        <button class="primary">Send</button>
+      </form>
+    </details>
+
+    <div class="row">
+      <button type="button" id="open-manual">Manual form</button>
+      <button type="button" id="reset">Reset demo data</button>
+    </div>
+  </section>
+
+  <section id="customer" hidden>
+    <button type="button" data-home>← Home</button>
+    <h2 id="customer-name"></h2>
+    <p class="label">Balance due</p>
+    <p id="customer-balance" class="amount"></p>
+    <ul id="customer-entries"></ul>
+  </section>
+
+  <section id="manual" hidden>
+    <button type="button" data-home>← Home</button>
+    <h2>Manual entry</h2>
+    <p id="manual-reason" class="notice"></p>
+    <form id="manual-form" novalidate>
+      <label>Type
+        <select name="type"><option value="credit">Credit (udhaar)</option><option value="payment">Payment (jama)</option></select>
+      </label>
+      <label>Customer <select name="customerId"></select></label>
+      <label>Amount (₹) <input name="amount" type="number" inputmode="numeric" min="1" step="1"></label>
+      <label>Item (optional) <input name="item" maxlength="80"></label>
+      <button class="primary big">Save</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>
