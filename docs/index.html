@@ -1,93 +1,239 @@
 <!doctype html>
-<html lang="en">
+<html lang="bn">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="theme-color" content="#0b6b3a">
-  <title>BoliKhata · voice credit ledger</title>
-  <link rel="icon" href="data:,">
+  <meta name="description" content="BoliKhata: a voice-first credit book for neighbourhood shops, in Bengali, Hindi and English.">
+  <title>BoliKhata · voice credit book</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
-<main>
-  <header>
-    <h1>BoliKhata</h1>
-    <p>Say the udhaar while you pack it.</p>
-  </header>
-  <p id="notice" class="notice" hidden></p>
+<div id="app">
 
-  <section id="home">
-    <div class="languages" role="group" aria-label="Speech language">
+  <!-- First run -->
+  <section id="welcome" class="screen welcome" hidden>
+    <img src="icons/icon.svg" alt="" class="welcome-logo" width="96" height="96">
+    <h1 data-i18n="welcomeTitle"></h1>
+    <p data-i18n="welcomeBody"></p>
+    <div class="languages" role="group" aria-label="Language">
       <button type="button" data-lang="bn-IN">বাংলা</button>
       <button type="button" data-lang="hi-IN">हिन्दी</button>
       <button type="button" data-lang="en-IN">English</button>
     </div>
+    <label class="field"><span data-i18n="shopName"></span>
+      <input id="welcome-shop" maxlength="40" autocomplete="organization" data-i18n-placeholder="shopPlaceholder">
+    </label>
+    <button type="button" id="start-samples" class="primary big" data-i18n="startSamples"></button>
+    <button type="button" id="start-empty" class="big" data-i18n="startEmpty"></button>
+  </section>
+
+  <!-- Khata: speak, see the reply, recent entries -->
+  <section id="home" class="screen" hidden>
+    <header class="topbar">
+      <div>
+        <h1 id="shop-title"></h1>
+        <p class="tagline" data-i18n="tagline"></p>
+      </div>
+    </header>
+    <p id="notice" class="notice" hidden></p>
+
+    <div class="summary">
+      <div class="summary-main">
+        <span class="label" data-i18n="totalDue"></span>
+        <strong id="total-due"></strong>
+      </div>
+      <div class="summary-side">
+        <div><span class="label" data-i18n="creditToday"></span><b id="credit-today"></b></div>
+        <div><span class="label" data-i18n="paidToday"></span><b id="paid-today"></b></div>
+      </div>
+    </div>
+
+    <div class="languages" role="group" aria-label="Language">
+      <button type="button" data-lang="bn-IN">বাংলা</button>
+      <button type="button" data-lang="hi-IN">हिन्दी</button>
+      <button type="button" data-lang="en-IN">English</button>
+    </div>
+
     <button type="button" id="mic">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg>
-      <span id="mic-label">Tap to speak</span>
+      <span id="mic-label"></span>
     </button>
-    <p id="status" role="status">Ready</p>
+    <p id="status" role="status"></p>
     <p id="transcript" aria-live="polite"></p>
 
     <div id="reply-card" class="card" hidden>
       <p id="reply" aria-live="assertive"></p>
       <div id="prompt"></div>
       <div id="saved" hidden>
-        <p class="label">SMS preview (simulated, not sent)</p>
-        <p id="sms"></p>
-        <button type="button" id="undo">UNDO</button>
+        <p id="receipt" class="receipt"></p>
+        <div class="row">
+          <a id="receipt-whatsapp" class="button" target="_blank" rel="noopener" data-i18n="whatsapp"></a>
+          <a id="receipt-sms" class="button" data-i18n="sms"></a>
+          <button type="button" id="undo" data-i18n="undo"></button>
+        </div>
       </div>
-      <button type="button" id="view-customer" class="link" hidden>View customer</button>
+      <button type="button" id="view-customer" class="link" data-i18n="viewCustomer" hidden></button>
     </div>
 
-    <p class="hint">Try: “Ramesh Das rice 2 kilo 120 udhaar” · “Mita 50 jama” · “Abdul ka kitna baaki”</p>
+    <p class="hint" id="hint" data-i18n="hint"></p>
+    <button type="button" id="open-manual" class="wide" data-i18n="typeInstead"></button>
 
-    <h2>Last 5 entries</h2>
-    <ul id="recent"></ul>
+    <div class="section-head">
+      <h2 data-i18n="recent"></h2>
+      <button type="button" class="link" data-go="customers" data-i18n="seeCustomers"></button>
+    </div>
+    <ul id="recent" class="entries"></ul>
+  </section>
 
-    <details>
-      <summary>All customers</summary>
-      <div id="customers" class="list"></div>
-    </details>
+  <!-- Customer list -->
+  <section id="customers" class="screen" hidden>
+    <header class="topbar">
+      <div>
+        <h1 data-i18n="nav.customers"></h1>
+        <p class="tagline" id="customers-summary"></p>
+      </div>
+      <button type="button" id="add-customer" class="primary small" data-i18n="addCustomer"></button>
+    </header>
+    <input id="search" type="search" autocomplete="off" data-i18n-placeholder="search" data-i18n-aria="search">
+    <ul id="customer-list" class="people"></ul>
+  </section>
 
-    <details>
-      <summary>Test input</summary>
-      <form id="test-form">
-        <input id="test-input" autocomplete="off" placeholder="Type what you would say" aria-label="Test input">
-        <label class="check"><input type="checkbox" id="test-noisy"> Pretend it was noisy (low confidence)</label>
-        <button class="primary">Send</button>
-      </form>
-    </details>
-
+  <!-- One customer -->
+  <section id="customer" class="screen" hidden>
+    <header class="topbar">
+      <button type="button" class="back" data-go="customers" data-i18n-aria="back">←</button>
+      <h1 id="customer-name"></h1>
+      <button type="button" id="edit-customer" class="link" data-i18n="edit"></button>
+    </header>
+    <p id="customer-phone" class="muted center"></p>
+    <div class="balance-card">
+      <span class="label" data-i18n="balanceDue"></span>
+      <strong id="customer-balance"></strong>
+    </div>
     <div class="row">
-      <button type="button" id="open-manual">Manual form</button>
-      <button type="button" id="reset">Reset demo data</button>
+      <button type="button" id="give-credit" class="primary credit" data-i18n="giveCredit"></button>
+      <button type="button" id="got-payment" class="primary" data-i18n="gotPayment"></button>
     </div>
+    <p class="label contact-label" id="remind-label" data-i18n="remind"></p>
+    <div class="row" id="contact-row">
+      <a id="remind-whatsapp" class="button" target="_blank" rel="noopener" data-i18n="whatsapp"></a>
+      <a id="remind-sms" class="button" data-i18n="sms"></a>
+      <a id="call-customer" class="button" data-i18n="call"></a>
+    </div>
+    <h2 data-i18n="history"></h2>
+    <ul id="customer-entries" class="entries"></ul>
   </section>
 
-  <section id="customer" hidden>
-    <button type="button" data-home>← Home</button>
-    <h2 id="customer-name"></h2>
-    <p class="label">Balance due</p>
-    <p id="customer-balance" class="amount"></p>
-    <ul id="customer-entries"></ul>
+  <!-- Add or edit a customer -->
+  <section id="customerForm" class="screen" hidden>
+    <header class="topbar">
+      <button type="button" class="back" id="customer-form-back" data-i18n-aria="back">←</button>
+      <h1 id="customer-form-title"></h1>
+      <span></span>
+    </header>
+    <form id="customer-form" novalidate>
+      <label class="field"><span data-i18n="name"></span><input name="name" maxlength="40" autocomplete="off" required></label>
+      <label class="field"><span data-i18n="phone"></span><input name="phone" type="tel" inputmode="tel" maxlength="16" autocomplete="off"></label>
+      <label class="field"><span data-i18n="spellings"></span><input name="spellings" autocomplete="off"><small data-i18n="spellingsHint"></small></label>
+      <label class="field" id="opening-field"><span data-i18n="opening"></span><input name="opening" type="number" inputmode="numeric" min="0" step="1"></label>
+      <p id="customer-form-error" class="notice" role="alert"></p>
+      <button class="primary big" data-i18n="save"></button>
+    </form>
+    <button type="button" id="delete-customer" class="danger wide" data-i18n="deleteCustomer"></button>
   </section>
 
-  <section id="manual" hidden>
-    <button type="button" data-home>← Home</button>
-    <h2>Manual entry</h2>
+  <!-- Typed entry -->
+  <section id="manual" class="screen" hidden>
+    <header class="topbar">
+      <button type="button" class="back" data-go="home" data-i18n-aria="back">←</button>
+      <h1 data-i18n="newEntry"></h1>
+      <span></span>
+    </header>
     <p id="manual-reason" class="notice"></p>
     <form id="manual-form" novalidate>
-      <label>Type
-        <select name="type"><option value="credit">Credit (udhaar)</option><option value="payment">Payment (jama)</option></select>
-      </label>
-      <label>Customer <select name="customerId"></select></label>
-      <label>Amount (₹) <input name="amount" type="number" inputmode="numeric" min="1" step="1"></label>
-      <label>Item (optional) <input name="item" maxlength="80"></label>
-      <button class="primary big">Save</button>
+      <div class="segmented" role="radiogroup">
+        <label><input type="radio" name="type" value="credit"><span data-i18n="credit"></span></label>
+        <label><input type="radio" name="type" value="payment"><span data-i18n="payment"></span></label>
+      </div>
+      <label class="field"><span data-i18n="customer"></span><select name="customerId"></select></label>
+      <label class="field"><span data-i18n="amountLabel"></span><input name="amount" type="number" inputmode="numeric" min="1" step="1"></label>
+      <label class="field"><span data-i18n="item"></span><input name="item" maxlength="80" autocomplete="off"></label>
+      <button class="primary big" data-i18n="save"></button>
     </form>
   </section>
-</main>
+
+  <!-- Settings, data and demo tools -->
+  <section id="more" class="screen" hidden>
+    <header class="topbar"><h1 data-i18n="nav.more"></h1></header>
+
+    <h2 data-i18n="shop"></h2>
+    <label class="field"><span data-i18n="shopName"></span><input id="shop-name" maxlength="40" autocomplete="organization"></label>
+    <p class="label" data-i18n="language"></p>
+    <div class="languages" role="group" aria-label="Language">
+      <button type="button" data-lang="bn-IN">বাংলা</button>
+      <button type="button" data-lang="hi-IN">हिन्दी</button>
+      <button type="button" data-lang="en-IN">English</button>
+    </div>
+    <button type="button" id="install" class="primary wide" data-i18n="install" hidden></button>
+
+    <h2 data-i18n="yourData"></h2>
+    <p class="muted" data-i18n="privacy"></p>
+    <div class="stack">
+      <button type="button" id="export-csv" data-i18n="exportCsv"></button>
+      <button type="button" id="backup" data-i18n="backup"></button>
+      <label class="button" for="restore-file" data-i18n="restore"></label>
+      <input type="file" id="restore-file" accept="application/json,.json" class="visually-hidden">
+    </div>
+
+    <details id="demo-tools">
+      <summary data-i18n="demo"></summary>
+      <p class="muted" data-i18n="demoHint"></p>
+      <div id="demo-chips" class="chips"></div>
+      <form id="test-form" class="inline-form">
+        <input id="test-input" autocomplete="off" data-i18n-placeholder="typeCommand" data-i18n-aria="typeCommand">
+        <button class="primary" data-i18n="run"></button>
+      </form>
+      <label class="check"><input type="checkbox" id="test-noisy"> <span data-i18n="noisy"></span></label>
+      <div class="stack">
+        <button type="button" id="load-samples" data-i18n="loadSamples"></button>
+        <button type="button" id="erase-all" class="danger" data-i18n="eraseAll"></button>
+      </div>
+    </details>
+
+    <p class="muted about" data-i18n="about"></p>
+  </section>
+
+  <nav id="tabs" aria-label="Main">
+    <button type="button" data-tab="home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg>
+      <span data-i18n="nav.home"></span>
+    </button>
+    <button type="button" data-tab="customers">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-3.3 0-7 1.7-7 4v2h14v-2c0-2.3-3.7-4-7-4Zm7.5-2.2a3.5 3.5 0 0 0 0-6.6 5.9 5.9 0 0 1 0 6.6Zm1.9 2.5A5 5 0 0 1 18 18v2h4v-2c0-1.8-1.7-3.2-3.6-3.7Z"/></svg>
+      <span data-i18n="nav.customers"></span>
+    </button>
+    <button type="button" data-tab="more">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4V6Zm0 5h16v2H4v-2Zm0 5h16v2H4v-2Z"/></svg>
+      <span data-i18n="nav.more"></span>
+    </button>
+  </nav>
+
+  <dialog id="confirm">
+    <form method="dialog">
+      <p id="confirm-text"></p>
+      <div class="row">
+        <button value="cancel" id="confirm-cancel" data-i18n="cancel"></button>
+        <button value="ok" id="confirm-ok" class="primary"></button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</div>
 </body>
 </html>

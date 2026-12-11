@@ -20,36 +20,36 @@ export const YES = words('yes haan han ha hyan hya হ্যাঁ হ্যা 
 export const NO = words('no na nah nahi nahin nope না নাহ নো नहीं नही ना नो');
 export const POLITE = words('ji please save karo koro ok okay সেভ করো सेव करो जी');
 
-// Demo data. "full" matches one person; "first" can match several; "last" settles which one.
+// Every way a name can be heard: the full name, the first word alone, and the last word
+// (which settles which of two people with the same first name is meant).
+const simplify = (text) => String(text).normalize('NFC').toLowerCase()
+  .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+
+export function aliasesFor(name, spellings = []) {
+  const variants = [...new Set([name, ...spellings].map(simplify).filter(Boolean))];
+  const full = [];
+  const first = [];
+  const last = [];
+  for (const variant of variants) {
+    const parts = variant.split(' ');
+    if (!first.includes(parts[0])) first.push(parts[0]);
+    if (parts.length > 1) {
+      full.push(variant);
+      if (!last.includes(parts.at(-1))) last.push(parts.at(-1));
+    }
+  }
+  return { full, first, last };
+}
+
+const sample = (id, name, opening, spellings) => ({
+  id, name, opening, phone: '', spellings, ...aliasesFor(name, spellings),
+});
+
+// Sample customers for demos, with the spellings speech recognition tends to produce.
 export const SEED_CUSTOMERS = [
-  {
-    id: 'ramesh-das', name: 'Ramesh Das', opening: 340,
-    full: ['ramesh das', 'ramesh dass', 'রমেশ দাস', 'রমেশ দাশ', 'रमेश दास'],
-    first: ['ramesh', 'রমেশ', 'रमेश'],
-    last: ['das', 'dass', 'দাস', 'দাশ', 'दास'],
-  },
-  {
-    id: 'ramesh-roy', name: 'Ramesh Roy', opening: 90,
-    full: ['ramesh roy', 'ramesh ray', 'রমেশ রায়', 'रमेश रॉय', 'रमेश राय'],
-    first: ['ramesh', 'রমেশ', 'रमेश'],
-    last: ['roy', 'ray', 'রায়', 'रॉय', 'राय'],
-  },
-  {
-    id: 'sunita-sharma', name: 'Sunita Sharma', opening: 0,
-    full: ['sunita sharma', 'sunita sarma', 'সুনীতা শর্মা', 'सुनीता शर्मा'],
-    first: ['sunita', 'সুনীতা', 'সুনিতা', 'सुनीता'],
-    last: ['sharma', 'sarma', 'শর্মা', 'शर्मा'],
-  },
-  {
-    id: 'abdul-karim', name: 'Abdul Karim', opening: 1250,
-    full: ['abdul karim', 'আব্দুল করিম', 'আবদুল করিম', 'अब्दुल करीम'],
-    first: ['abdul', 'অবদুল', 'আবদুল', 'আব্দুল', 'अब्दुल'],
-    last: ['karim', 'kareem', 'করিম', 'करीम'],
-  },
-  {
-    id: 'mita-ghosh', name: 'Mita Ghosh', opening: 60,
-    full: ['mita ghosh', 'mita gosh', 'মিতা ঘোষ', 'मीता घोष'],
-    first: ['mita', 'meeta', 'মিতা', 'मीता', 'मिता'],
-    last: ['ghosh', 'gosh', 'ঘোষ', 'घोष'],
-  },
+  sample('ramesh-das', 'Ramesh Das', 340, ['ramesh dass', 'রমেশ দাস', 'রমেশ দাশ', 'रमेश दास']),
+  sample('ramesh-roy', 'Ramesh Roy', 90, ['ramesh ray', 'রমেশ রায়', 'रमेश रॉय', 'रमेश राय']),
+  sample('sunita-sharma', 'Sunita Sharma', 0, ['sunita sarma', 'সুনীতা শর্মা', 'সুনিতা শর্মা', 'सुनीता शर्मा']),
+  sample('abdul-karim', 'Abdul Karim', 1250, ['abdul kareem', 'আব্দুল করিম', 'আবদুল করিম', 'অবদুল করিম', 'अब्दुल करीम']),
+  sample('mita-ghosh', 'Mita Ghosh', 60, ['mita gosh', 'meeta ghosh', 'মিতা ঘোষ', 'मीता घोष', 'मिता घोष']),
 ];

@@ -1,4 +1,6 @@
 // Draws the screens from the flow's state. All text is set with textContent, never as HTML.
+import { t, rupees as money, amount as count, locale } from './i18n.js';
+
 const $ = (id) => document.getElementById(id);
 
 function el(tag, props = {}, ...children) {
@@ -9,121 +11,262 @@ function el(tag, props = {}, ...children) {
 
 const button = (label, onclick, className = '') => el('button', { type: 'button', textContent: label, onclick, className });
 
-const time = (at) => new Date(at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+const initial = (name) => [...name.trim()][0]?.toUpperCase() ?? '?';
 
-function keypad(flow) {
-  let digits = '';
-  const display = el('output', { className: 'amount', textContent: '₹ 0' });
-  const press = (key) => {
-    digits = key === '⌫' ? digits.slice(0, -1) : (digits + key).replace(/^0+/, '').slice(0, 6);
-    display.textContent = `₹ ${digits || 0}`;
-  };
-  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0'].map((k) => button(k, () => press(k), 'key'));
-  keys.push(button('OK', () => flow.enterAmount(digits), 'key primary'));
-  return el('div', {}, display, el('div', { className: 'keypad' }, ...keys));
-}
+// Links that open WhatsApp or the SMS app with the message filled in. Nothing is sent
+// until the shopkeeper presses send there. Without a number, the app asks who to send to.
+export const whatsappLink = (phone, text) => `https://wa.me/${phone ? `91${phone}` : ''}?text=${encodeURIComponent(text)}`;
+export const smsLink = (phone, text) => `sms:${phone ? `+91${phone}` : ''}?body=${encodeURIComponent(text)}`;
 
-function promptBody(flow, ledger, { step, draft }) {
-  const row = (...children) => el('div', { className: 'row' }, ...children);
-  const cancel = button('Cancel', () => flow.cancel());
-  const pick = (id) => button(ledger.customer(id).name, () => flow.chooseCustomer(id), 'primary');
+const TAB_OF = { home: 'home', manual: 'home', customers: 'customers', customer: 'customers', customerForm: 'customers', more: 'more' };
 
-  if (['confirm', 'duplicate', 'newConfirm'].includes(step)) {
-    return [row(button('YES', () => flow.answer(true), 'primary big'), button('NO', () => flow.answer(false), 'big'))];
-  }
-  if (step === 'large') {
-    return [row(button(`Confirm ₹${draft.amount}`, () => flow.answer(true), 'primary big'), cancel)];
-  }
-  if (step === 'intent') {
-    const types = draft.both ? ['credit', 'payment'] : ['credit', 'payment', 'balance'];
-    const label = (t) => t[0].toUpperCase() + t.slice(1);
-    return [row(...types.map((t) => button(label(t), () => flow.chooseType(t), 'primary'))), cancel];
-  }
-  if (step === 'who') return [row(...draft.matches.map(pick)), cancel];
-  if (step === 'amount') return [keypad(flow), cancel];
-  if (step === 'unknown') {
-    return [
-      el('div', { className: 'list' }, ...ledger.customers().map((c) => pick(c.id))),
-      row(button('Add new customer', () => flow.startNewCustomer()), cancel),
-    ];
-  }
-  // step === 'newName'
-  const input = el('input', { value: draft.guess ?? '', maxLength: 40, ariaLabel: 'Customer name' });
-  const form = el('form', {}, input, row(el('button', { textContent: 'Continue', className: 'primary' }), cancel));
-  form.onsubmit = (event) => { event.preventDefault(); flow.proposeCustomer(input.value); };
-  return [form];
-}
-
-function entryRow(entry, ledger, onOpen) {
-  const sign = entry.type === 'credit' ? '+' : '−';
-  const who = onOpen ? ledger.customer(entry.customerId).name : entry.type;
-  const row = button('', onOpen ?? null, `entry ${entry.type}`);
-  row.append(
-    el('span', {}, el('strong', { textContent: who }), el('small', { textContent: [entry.item, time(entry.at)].filter(Boolean).join(' · ') })),
-    el('b', { textContent: `${sign}₹${entry.amount}` }),
-  );
-  row.disabled = !onOpen;
-  return el('li', {}, row);
-}
-
-export function createView(ledger, getFlow) {
+export function createView({ ledger, getFlow, getShop, onDeleteEntry }) {
   let shownPrompt = null;
   let shownManual = null;
+  let shownLanguage = null;
+  let lang = 'bn-IN';
+  const tr = (key, params) => t(lang, key, params);
+  const rupees = (n) => money(n, lang);
+  const digits = (n) => count(n, lang);
+
+  const time = (at) => new Date(at).toLocaleTimeString(locale(lang), { hour: 'numeric', minute: '2-digit' });
+  function day(at) {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    if (at >= start.getTime()) return tr('today');
+    if (at >= start.getTime() - 86400000) return tr('yesterday');
+    return new Date(at).toLocaleDateString(locale(lang), { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  // Words written into the page itself: labels, buttons and placeholders.
+  function translatePage() {
+    document.documentElement.lang = lang.split('-')[0];
+    document.querySelectorAll('[data-i18n]').forEach((node) => { node.textContent = tr(node.dataset.i18n); });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((node) => { node.placeholder = tr(node.dataset.i18nPlaceholder); });
+    document.querySelectorAll('[data-i18n-aria]').forEach((node) => { node.ariaLabel = tr(node.dataset.i18nAria); });
+  }
+
+  function keypad(flow) {
+    let typed = '';
+    const display = el('output', { className: 'amount-display', textContent: rupees(0) });
+    const press = (key) => {
+      typed = key === '⌫' ? typed.slice(0, -1) : (typed + key).replace(/^0+/, '').slice(0, 6);
+      display.textContent = rupees(typed || 0);
+    };
+    // Keys are labelled in the language's digits; what is typed stays plain 0-9.
+    const label = (k) => (k === '⌫' ? k : digits(Number(k)));
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0'].map((k) => button(label(k), () => press(k), 'key'));
+    keys.push(button(tr('ok'), () => flow.enterAmount(typed), 'key primary'));
+    return el('div', {}, display, el('div', { className: 'keypad' }, ...keys));
+  }
+
+  function promptBody(flow, { step, draft }) {
+    const row = (...children) => el('div', { className: 'row' }, ...children);
+    const cancel = button(tr('cancel'), () => flow.cancel());
+    const pick = (id, className = 'primary') => button(ledger.customer(id).name, () => flow.chooseCustomer(id), className);
+
+    if (['confirm', 'duplicate', 'newConfirm'].includes(step)) {
+      return [row(button(tr('yes'), () => flow.answer(true), 'primary big'), button(tr('no'), () => flow.answer(false), 'big'))];
+    }
+    if (step === 'large') {
+      return [row(button(tr('confirmAmount', { amount: digits(draft.amount) }), () => flow.answer(true), 'primary big'), cancel)];
+    }
+    if (step === 'intent') {
+      const types = draft.both ? ['credit', 'payment'] : ['credit', 'payment', 'balance'];
+      return [row(...types.map((type) => button(tr(`intent.${type}`), () => flow.chooseType(type), 'primary'))), cancel];
+    }
+    if (step === 'who') return [row(...draft.matches.map((id) => pick(id))), cancel];
+    if (step === 'amount') return [keypad(flow), cancel];
+    if (step === 'unknown') {
+      const people = [...ledger.customers()].sort((a, b) => a.name.localeCompare(b.name));
+      // Most often the name is new, so adding comes first; a misheard name can be picked below.
+      return [
+        row(button(tr('addNewCustomer'), () => flow.startNewCustomer(), 'primary'), cancel),
+        el('div', { className: 'choices' }, ...people.map((c) => pick(c.id, ''))),
+      ];
+    }
+    // step === 'newName'
+    const input = el('input', { value: draft.guess ?? '', maxLength: 40, ariaLabel: tr('name') });
+    const form = el('form', {}, input, row(el('button', { textContent: tr('continue'), className: 'primary' }), cancel));
+    form.onsubmit = (event) => { event.preventDefault(); flow.proposeCustomer(input.value); };
+    return [form];
+  }
+
+  // One line of the book. On the home screen it opens the customer; on the customer
+  // screen it offers to delete the entry.
+  function entryRow(entry, { showName, onTap }) {
+    const sign = entry.type === 'credit' ? '+' : '−';
+    const person = ledger.customer(entry.customerId);
+    const title = showName ? person.name : (entry.item || tr(`intent.${entry.type}`));
+    const details = showName
+      ? [entry.item, `${day(entry.at)} ${time(entry.at)}`]
+      : [entry.item ? tr(`intent.${entry.type}`) : '', time(entry.at)];
+    const row = button('', onTap, `entry ${entry.type}`);
+    row.append(
+      el('span', { className: 'badge', textContent: showName ? initial(person.name) : sign }),
+      el('span', { className: 'what' }, el('strong', { textContent: title }), el('small', { textContent: details.filter(Boolean).join(' · ') })),
+      el('b', { textContent: `${sign}${rupees(entry.amount)}` }),
+    );
+    return el('li', {}, row);
+  }
 
   function renderHome(state, flow) {
-    $('status').textContent = state.status;
+    const totals = ledger.totals();
+    $('shop-title').textContent = getShop() || tr('defaultShop');
+    $('total-due').textContent = rupees(totals.due);
+    $('credit-today').textContent = rupees(totals.creditToday);
+    $('paid-today').textContent = rupees(totals.paidToday);
+
+    const listening = state.status === 'Listening';
+    $('status').textContent = tr(`status.${state.status}`);
     $('status').dataset.status = state.status;
-    $('mic').classList.toggle('listening', state.status === 'Listening');
-    $('mic-label').textContent = state.status === 'Listening' ? 'Tap to stop' : 'Tap to speak';
-    document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lang === state.language));
+    $('mic').classList.toggle('listening', listening);
+    $('mic-label').textContent = tr(listening ? 'tapToStop' : 'tapToSpeak');
     $('transcript').textContent = state.transcript ? `“${state.transcript}”` : '';
     $('reply-card').hidden = !state.reply;
     $('reply').textContent = state.reply;
+    $('hint').hidden = Boolean(state.reply);
 
     // Rebuild the question only when it changes, so half-typed input is not lost.
     const id = state.prompt?.id ?? null;
     if (id !== shownPrompt) {
       shownPrompt = id;
-      $('prompt').replaceChildren(...(state.prompt ? promptBody(flow, ledger, state.prompt) : []));
+      $('prompt').replaceChildren(...(state.prompt ? promptBody(flow, state.prompt) : []));
     }
-    $('saved').hidden = !state.saved;
-    $('sms').textContent = state.saved?.sms ?? '';
+
+    // A pending question takes the card; the last receipt comes back if it is cancelled.
+    $('saved').hidden = !state.saved || Boolean(state.prompt);
+    if (state.saved) {
+      const phone = ledger.customer(state.saved.customerId)?.phone;
+      $('receipt').textContent = state.saved.receipt;
+      $('receipt-whatsapp').href = whatsappLink(phone, state.saved.receipt);
+      $('receipt-sms').href = smsLink(phone, state.saved.receipt);
+    }
     $('view-customer').hidden = !state.customerId || Boolean(state.prompt);
 
-    const recent = ledger.recent(5);
+    const recent = ledger.recent(6);
     $('recent').replaceChildren(...(recent.length
-      ? recent.map((e) => entryRow(e, ledger, () => flow.show('customer', e.customerId)))
-      : [el('li', { className: 'empty', textContent: 'No entries yet.' })]));
-    $('customers').replaceChildren(...ledger.customers().map((c) => button(
-      `${c.name} · ₹${ledger.balance(c.id)}`, () => flow.show('customer', c.id),
-    )));
+      ? recent.map((e) => entryRow(e, { showName: true, onTap: () => flow.show('customer', e.customerId) }))
+      : [el('li', { className: 'empty', textContent: tr('noEntries') })]));
+  }
+
+  function renderCustomers(flow) {
+    const totals = ledger.totals();
+    $('customers-summary').textContent = tr('customersSummary', { count: totals.customers, due: digits(totals.due) });
+    const query = $('search').value.trim().toLowerCase();
+    const all = ledger.customers();
+    const shown = all
+      .filter((c) => !query || c.name.toLowerCase().includes(query) || c.phone.includes(query)
+        || c.full.concat(c.first).some((alias) => alias.includes(query)))
+      .map((c) => ({ c, due: ledger.balance(c.id), last: ledger.lastEntry(c.id)?.at ?? 0 }))
+      .sort((a, b) => b.due - a.due || b.last - a.last || a.c.name.localeCompare(b.c.name));
+
+    if (!shown.length) {
+      $('customer-list').replaceChildren(el('li', { className: 'empty', textContent: tr(all.length ? 'noMatch' : 'noCustomers') }));
+      return;
+    }
+    $('customer-list').replaceChildren(...shown.map(({ c, due, last }) => {
+      const row = button('', () => flow.show('customer', c.id), `person ${due > 0 ? 'due' : 'clear'}`);
+      const sub = [c.phone, last ? day(last) : ''].filter(Boolean).join(' · ');
+      row.append(
+        el('span', { className: 'avatar', textContent: initial(c.name) }),
+        el('span', { className: 'who' }, el('strong', { textContent: c.name }), sub ? el('small', { textContent: sub }) : null),
+        el('b', { textContent: due > 0 ? rupees(due) : tr('settled') }),
+      );
+      return el('li', {}, row);
+    }));
   }
 
   function renderCustomer(state) {
     const person = ledger.customer(state.customerId);
     if (!person) return;
+    const due = ledger.balance(person.id);
     $('customer-name').textContent = person.name;
-    $('customer-balance').textContent = `₹${ledger.balance(person.id)}`;
-    const entries = ledger.entries(person.id).map((e) => entryRow(e, ledger));
-    entries.push(el('li', { className: 'empty', textContent: `Opening balance ₹${person.opening}` }));
-    $('customer-entries').replaceChildren(...entries);
+    $('customer-phone').textContent = person.phone ? `+91 ${person.phone.slice(0, 5)} ${person.phone.slice(5)}` : '';
+    $('customer-balance').textContent = due > 0 ? rupees(due) : tr('settled');
+    $('customer-balance').parentElement.classList.toggle('clear', due <= 0);
+    $('got-payment').disabled = due <= 0;
+
+    const reminder = tr('reminder', { shop: getShop() || tr('defaultShop'), name: person.name, due: digits(due) });
+    $('remind-whatsapp').href = whatsappLink(person.phone, reminder);
+    $('remind-sms').href = smsLink(person.phone, reminder);
+    $('remind-label').hidden = due <= 0;
+    $('remind-whatsapp').hidden = due <= 0;
+    $('remind-sms').hidden = due <= 0;
+    $('call-customer').hidden = !person.phone;
+    $('call-customer').href = person.phone ? `tel:+91${person.phone}` : '';
+    $('contact-row').hidden = due <= 0 && !person.phone;
+
+    const items = [];
+    let lastDay = null;
+    for (const entry of ledger.entries(person.id)) {
+      const label = day(entry.at);
+      if (label !== lastDay) items.push(el('li', { className: 'day', textContent: label }));
+      lastDay = label;
+      items.push(entryRow(entry, { showName: false, onTap: () => onDeleteEntry(entry) }));
+    }
+    items.push(el('li', { className: 'opening' }, el('span', { textContent: tr('openingRow') }), el('span', { textContent: rupees(person.opening) })));
+    $('customer-entries').replaceChildren(...items);
   }
 
   function renderManual(state) {
     if (!state.manual || state.manual.id === shownManual) return;
     shownManual = state.manual.id;
     const form = $('manual-form');
-    const options = ledger.customers().map((c) => el('option', { value: c.id, textContent: c.name }));
-    form.elements.customerId.replaceChildren(el('option', { value: '', textContent: 'Choose…' }), ...options);
+    const people = [...ledger.customers()].sort((a, b) => a.name.localeCompare(b.name));
+    const options = people.map((c) => el('option', { value: c.id, textContent: c.name }));
+    form.elements.customerId.replaceChildren(el('option', { value: '', textContent: tr('choose') }), ...options);
     for (const field of ['type', 'customerId', 'amount', 'item']) form.elements[field].value = state.manual[field];
     $('manual-reason').textContent = state.manual.reason;
   }
 
-  return function render(state) {
+  function render(state) {
     const flow = getFlow();
-    for (const screen of ['home', 'customer', 'manual']) $(screen).hidden = state.screen !== screen;
+    lang = state.language;
+    if (lang !== shownLanguage) {
+      shownLanguage = lang;
+      translatePage();
+      shownPrompt = null; // Rebuild the buttons of an open question in the new language.
+      shownManual = null;
+    }
+    for (const screen of ['welcome', 'home', 'customers', 'customer', 'customerForm', 'manual', 'more']) {
+      $(screen).hidden = state.screen !== screen;
+    }
+    $('tabs').hidden = state.screen === 'welcome';
+    document.querySelectorAll('[data-tab]').forEach((tab) => {
+      if (tab.dataset.tab === TAB_OF[state.screen]) tab.setAttribute('aria-current', 'page');
+      else tab.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lang === lang));
+
     renderHome(state, flow);
+    if (state.screen === 'customers') renderCustomers(flow);
     if (state.screen === 'customer') renderCustomer(state);
     if (state.screen === 'manual') renderManual(state);
-  };
+  }
+
+  return { render, tr: (key, params) => tr(key, params) };
+}
+
+// A yes/no question in a dialog. Resolves true only if the OK button was pressed.
+export function confirmDialog(text, okLabel, cancelLabel, { danger = false } = {}) {
+  const dialog = $('confirm');
+  $('confirm-text').textContent = text;
+  $('confirm-ok').textContent = okLabel;
+  $('confirm-cancel').textContent = cancelLabel;
+  $('confirm-ok').className = danger ? 'primary credit' : 'primary';
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok'), { once: true });
+  });
+}
+
+let toastTimer = null;
+export function toast(text) {
+  const node = $('toast');
+  node.textContent = text;
+  node.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { node.hidden = true; }, 2600);
 }

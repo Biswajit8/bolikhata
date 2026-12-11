@@ -1,11 +1,13 @@
 // Wires the page, the ledger, the voice engine and the conversation together.
-import { createLedger } from './ledger.js';
+import { createLedger, cleanName, cleanPhone } from './ledger.js';
 import { createFlow } from './flow.js';
 import { createVoice } from './speech.js';
-import { createView } from './ui.js';
+import { createView, confirmDialog, toast } from './ui.js';
+import { t, LANGUAGES, amount } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
-const LANGUAGE_KEY = 'bolikhata.language';
+const SETTINGS_KEY = 'bolikhata.settings';
+const OLD_LANGUAGE_KEY = 'bolikhata.language';
 
 function safeStorage() {
   try {
@@ -16,51 +18,288 @@ function safeStorage() {
 }
 
 const storage = safeStorage();
-const ledger = createLedger(storage);
-const voice = createVoice(window);
-let flow = null;
-const render = createView(ledger, () => flow);
-flow = createFlow({ ledger, voice, onChange: render, isOnline: () => navigator.onLine });
 
-try {
-  flow.state.language = storage?.getItem(LANGUAGE_KEY) || flow.state.language;
-} catch {
-  // Keep the default language.
+function loadSettings() {
+  const defaults = { shopName: '', language: 'bn-IN', onboarded: false };
+  try {
+    const saved = JSON.parse(storage?.getItem(SETTINGS_KEY));
+    if (saved && typeof saved === 'object') return { ...defaults, ...saved };
+    // First visit since settings existed: keep the old language, and skip the welcome
+    // screen for anyone who already has a book on this phone.
+    return {
+      ...defaults,
+      language: storage?.getItem(OLD_LANGUAGE_KEY) || defaults.language,
+      onboarded: Boolean(storage?.getItem('bolikhata.v1')),
+    };
+  } catch {
+    return defaults;
+  }
 }
 
-$('mic').onclick = () => flow.tapMic();
-$('undo').onclick = () => flow.undo();
-$('reset').onclick = () => flow.reset();
-$('open-manual').onclick = () => flow.openManual();
-$('view-customer').onclick = () => flow.show('customer');
-document.querySelectorAll('[data-home]').forEach((b) => { b.onclick = () => flow.show('home'); });
+const settings = loadSettings();
+if (!LANGUAGES[settings.language]) settings.language = 'bn-IN';
+const saveSettings = () => {
+  try {
+    storage?.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Not remembered between visits.
+  }
+};
+
+const ledger = createLedger(storage);
+const voice = createVoice(window);
+const shop = () => settings.shopName || t(settings.language, 'defaultShop');
+let flow = null;
+const view = createView({ ledger, getFlow: () => flow, getShop: () => settings.shopName, onDeleteEntry: deleteEntry });
+const render = (state) => view.render(state);
+const tr = (key, params) => t(flow.state.language, key, params);
+flow = createFlow({
+  ledger, voice, onChange: render, isOnline: () => navigator.onLine, translate: t, shopName: shop,
+});
+flow.state.language = settings.language;
+if (!settings.onboarded) flow.state.screen = 'welcome';
+
+const rerender = () => render(flow.state);
+const ask = (key, params, okKey, danger = false) => confirmDialog(tr(key, params), tr(okKey), tr('cancel'), { danger });
+
+// Navigation
+document.querySelectorAll('[data-tab], [data-go]').forEach((b) => {
+  b.addEventListener('click', () => {
+    const screen = b.dataset.tab ?? b.dataset.go;
+    if (screen === 'more') $('shop-name').value = settings.shopName;
+    flow.show(screen);
+  });
+});
 document.querySelectorAll('[data-lang]').forEach((b) => {
-  b.onclick = () => {
+  b.addEventListener('click', () => {
+    settings.language = b.dataset.lang;
+    saveSettings();
     flow.setLanguage(b.dataset.lang);
-    try {
-      storage?.setItem(LANGUAGE_KEY, b.dataset.lang);
-    } catch {
-      // Not remembered between visits.
-    }
-  };
+  });
 });
 
-$('test-form').onsubmit = (event) => {
-  event.preventDefault();
-  const input = $('test-input');
-  const confidence = $('test-noisy').checked ? 0.4 : 1;
-  flow.handleText(input.value, { confidence, source: 'test' });
-  input.value = '';
-};
+// Khata
+$('mic').onclick = () => flow.tapMic();
+$('undo').onclick = () => flow.undo();
+$('open-manual').onclick = () => flow.openManual();
+$('view-customer').onclick = () => flow.show('customer');
 
 $('manual-form').onsubmit = (event) => {
   event.preventDefault();
   flow.saveManual(Object.fromEntries(new FormData(event.target)));
 };
 
+// Customers
+$('search').addEventListener('input', rerender);
+$('add-customer').onclick = () => openCustomerForm(null);
+$('edit-customer').onclick = () => openCustomerForm(flow.state.customerId);
+$('give-credit').onclick = () => flow.openManual('', { type: 'credit', customerId: flow.state.customerId });
+$('got-payment').onclick = () => flow.openManual('', { type: 'payment', customerId: flow.state.customerId });
+
+let editing = null;
+function openCustomerForm(id) {
+  editing = id;
+  const person = id ? ledger.customer(id) : null;
+  const form = $('customer-form');
+  form.reset();
+  form.elements.name.value = person?.name ?? '';
+  form.elements.phone.value = person?.phone ?? '';
+  form.elements.spellings.value = person?.spellings.join(', ') ?? '';
+  $('opening-field').hidden = Boolean(person);
+  $('delete-customer').hidden = !person;
+  $('customer-form-error').textContent = '';
+  $('customer-form-title').textContent = tr(person ? 'editCustomer' : 'newCustomer');
+  flow.show('customerForm', id);
+  form.elements.name.focus();
+}
+
+$('customer-form-back').onclick = () => (editing ? flow.show('customer', editing) : flow.show('customers'));
+
+$('customer-form').onsubmit = (event) => {
+  event.preventDefault();
+  const fields = Object.fromEntries(new FormData(event.target));
+  const name = cleanName(fields.name);
+  const phone = cleanPhone(fields.phone);
+  const opening = fields.opening === '' || fields.opening === undefined ? 0 : Number(fields.opening);
+  const clash = ledger.findByName(name);
+  const problem = !name ? 'nameRequired'
+    : phone === null ? 'phoneInvalid'
+      : !editing && !(Number.isInteger(opening) && opening >= 0 && opening <= 1000000) ? 'openingInvalid'
+        : clash && clash.id !== editing ? 'nameExists' : '';
+  if (problem) {
+    $('customer-form-error').textContent = tr(problem);
+    return;
+  }
+  const saved = editing
+    ? ledger.updateCustomer(editing, { name, phone, spellings: fields.spellings })
+    : ledger.addCustomer({ name, phone, opening, spellings: fields.spellings });
+  toast(tr('customerSaved'));
+  flow.show('customer', saved.id);
+};
+
+$('delete-customer').onclick = async () => {
+  const person = ledger.customer(editing);
+  if (!person) return;
+  if (ledger.balance(person.id) !== 0) {
+    toast(tr('cannotDeleteCustomer'));
+    return;
+  }
+  if (!(await ask('deleteCustomerQ', { name: person.name }, 'delete', true))) return;
+  ledger.removeCustomer(person.id);
+  toast(tr('customerDeleted'));
+  flow.show('customers', null);
+};
+
+async function deleteEntry(entry) {
+  if (!(await ask('deleteEntryQ', { amount: amount(entry.amount, flow.state.language) }, 'delete', true))) return;
+  if (!ledger.remove(entry.id)) {
+    toast(tr('cannotDelete'));
+    return;
+  }
+  if (flow.state.saved?.entryId === entry.id) flow.state.saved = null;
+  toast(tr('entryDeleted'));
+  rerender();
+}
+
+// More: shop, data, demo tools
+$('shop-name').addEventListener('change', (event) => {
+  settings.shopName = cleanName(event.target.value);
+  event.target.value = settings.shopName;
+  saveSettings();
+  rerender();
+});
+
+function download(filename, type, text) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = Object.assign(document.createElement('a'), { href: url, download: filename });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+const stamp = () => new Date().toISOString().slice(0, 10);
+
+// Spreadsheet apps run cells that start with = + - @ as formulas, so text is escaped.
+function csvCell(value) {
+  let text = String(value);
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+$('export-csv').onclick = () => {
+  const running = new Map(ledger.customers().map((c) => [c.id, c.opening]));
+  const rows = [['Date', 'Time', 'Customer', 'Phone', 'Type', 'Amount (Rs)', 'Item', 'Balance after (Rs)']];
+  for (const e of ledger.allEntries()) {
+    const person = ledger.customer(e.customerId);
+    const balance = running.get(e.customerId) + (e.type === 'credit' ? e.amount : -e.amount);
+    running.set(e.customerId, balance);
+    const at = new Date(e.at);
+    rows.push([
+      at.toLocaleDateString('en-CA'), at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+      person.name, person.phone, e.type === 'credit' ? 'Credit' : 'Payment', e.amount, e.item, balance,
+    ]);
+  }
+  const csv = rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
+  download(`bolikhata-entries-${stamp()}.csv`, 'text/csv;charset=utf-8', `﻿${csv}`);
+};
+
+$('backup').onclick = () => {
+  const data = { ...ledger.exportData(), shopName: settings.shopName };
+  download(`bolikhata-backup-${stamp()}.json`, 'application/json', JSON.stringify(data, null, 2));
+};
+
+$('restore-file').onchange = async (event) => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  let data = null;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    // Not JSON: reported below.
+  }
+  if (!data?.customers || !data?.entries) {
+    toast(tr('restoreFailed'));
+    return;
+  }
+  if (!(await ask('restoreQ', {}, 'restore', true))) return;
+  if (!ledger.importData(data)) {
+    toast(tr('restoreFailed'));
+    return;
+  }
+  if (typeof data.shopName === 'string' && data.shopName) {
+    settings.shopName = cleanName(data.shopName);
+    saveSettings();
+  }
+  flow.clear();
+  toast(tr('restored'));
+  flow.show('home', null);
+};
+
+// Sentences for showing the product without speaking. Each runs as if it had been heard,
+// then the Khata screen shows the question; answer it there with the buttons.
+const DEMO_SENTENCES = [
+  'Ramesh Das rice 2 kilo 120 udhaar', 'Ramesh 50 udhaar', 'Mita 100 jama', 'Sunita udhaar',
+  'অবদুল কত', 'রমেশ দাস ১২০ টাকা বাকি', 'मीता ने ५० रुपये जमा', 'Abdul ka kitna baaki',
+  'Mita 2500 udhaar', 'Gopal Sen 80 udhaar',
+];
+const runSentence = (text) => {
+  const confidence = $('test-noisy').checked ? 0.4 : 1;
+  flow.handleText(text, { confidence, source: 'test' });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+$('demo-chips').replaceChildren(...DEMO_SENTENCES.map((text) => Object.assign(document.createElement('button'), {
+  type: 'button', textContent: text, onclick: () => runSentence(text),
+})));
+$('test-form').onsubmit = (event) => {
+  event.preventDefault();
+  const input = $('test-input');
+  if (input.value.trim()) runSentence(input.value);
+  input.value = '';
+};
+$('load-samples').onclick = async () => {
+  if (await ask('loadSamplesQ', {}, 'loadSamples')) flow.reset(true);
+};
+$('erase-all').onclick = async () => {
+  if (await ask('eraseAllQ', {}, 'eraseAll', true)) flow.reset(false);
+};
+
+// Welcome
+function start(samples) {
+  settings.shopName = cleanName($('welcome-shop').value);
+  settings.onboarded = true;
+  saveSettings();
+  flow.reset(samples);
+  flow.clear();
+}
+$('start-samples').onclick = () => start(true);
+$('start-empty').onclick = () => start(false);
+
+// Install as an app, and keep working without a network.
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  $('install').hidden = false;
+});
+$('install').onclick = async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  $('install').hidden = true;
+};
+window.addEventListener('appinstalled', () => { $('install').hidden = true; });
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {
+    // Without the service worker the app still works online.
+  });
+}
+
 if (!voice.supported) {
+  $('notice').dataset.i18n = 'voiceNeedsChrome';
   $('notice').hidden = false;
-  $('notice').textContent = 'Voice needs Chrome. You can still use the form or Test input.';
 }
 
 render(flow.state);

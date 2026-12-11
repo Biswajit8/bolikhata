@@ -185,3 +185,17 @@ test('Hindi and Bengali spellings of English keywords', async () => {
   await say('রমেশ দাশ কতো');
   assert.equal(flow.state.reply, 'Ramesh Das owes 340 rupees.');
 });
+
+test('the words of an unknown name do not end up as the item', async () => {
+  const { say, flow, ledger } = setup();
+  await say('Gopal Sen dal 1 kilo 80 udhaar');
+  await flow.startNewCustomer();
+  await flow.proposeCustomer('Gopal Sen');
+  await flow.answer(true);
+  await flow.answer(true);
+  assert.equal(ledger.recent(1)[0].item, 'dal 1 kilo');
+  await say('Mitta 30 udhaar');
+  if (flow.state.prompt?.step === 'unknown') await flow.chooseCustomer('mita-ghosh');
+  await flow.answer(true);
+  assert.equal(ledger.recent(1)[0].item, '');
+});
