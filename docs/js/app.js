@@ -184,7 +184,10 @@ const sheet = $('sheet');
 $('sheet-close').onclick = () => sheet.close();
 const drawQr = (text, label) => $('sheet-qr').replaceChildren(qrSvg(text, { label }));
 
-function showSheet({ title, text, primary = '', onPrimary = null, link = null, amount = false }) {
+function showSheet({ title, text, primary = '', onPrimary = null, link = null, amount = false, upi = false }) {
+  $('sheet-upi-field').hidden = !upi;
+  $('sheet-error').textContent = '';
+  $('sheet-qr').hidden = upi;
   $('sheet-title').textContent = title;
   $('sheet-text').textContent = text;
   $('sheet-primary').textContent = primary;
@@ -200,12 +203,24 @@ function showSheet({ title, text, primary = '', onPrimary = null, link = null, a
 $('collect-upi').onclick = () => {
   const person = ledger.customer(flow.state.customerId);
   const due = ledger.balance(person.id);
+  // First time: ask for the shop's UPI ID right here, then show the payment QR.
   if (!settings.upiId) {
-    toast(tr('upiMissing'));
-    $('shop-name').value = settings.shopName;
-    $('upi-id').value = '';
-    flow.show('more');
-    $('upi-id').focus();
+    $('sheet-upi').value = '';
+    showSheet({
+      title: tr('collectUpi'), text: '', primary: tr('save'), upi: true,
+      onPrimary: () => {
+        const value = $('sheet-upi').value.trim();
+        if (!isUpiId(value)) {
+          $('sheet-error').textContent = tr('upiInvalid');
+          return;
+        }
+        settings.upiId = value;
+        saveSettings();
+        toast(tr('upiSaved'));
+        $('collect-upi').onclick();
+      },
+    });
+    $('sheet-upi').focus();
     return;
   }
   const input = $('sheet-amount');
@@ -248,6 +263,17 @@ $('show-statement').onclick = async () => {
 };
 
 // More: shop, data, demo tools
+$('sheet-upi').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') $('sheet-primary').click();
+});
+// Saved as soon as a valid ID is typed, so leaving the screen straight away does not lose it.
+$('upi-id').addEventListener('input', (event) => {
+  const value = event.target.value.trim();
+  if (isUpiId(value)) {
+    settings.upiId = value;
+    saveSettings();
+  }
+});
 $('upi-id').addEventListener('change', (event) => {
   const value = event.target.value.trim();
   if (value && !isUpiId(value)) {

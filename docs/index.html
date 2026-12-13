@@ -268,6 +268,11 @@
   <dialog id="sheet">
     <h2 id="sheet-title"></h2>
     <div id="sheet-qr" class="qr"></div>
+    <label class="field" id="sheet-upi-field"><span data-i18n="upiId"></span>
+      <input id="sheet-upi" maxlength="120" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="email" placeholder="9830012345@upi">
+      <small data-i18n="upiHint"></small>
+    </label>
+    <p id="sheet-error" class="notice" role="alert"></p>
     <label class="field" id="sheet-amount-field"><span data-i18n="amountLabel"></span>
       <input id="sheet-amount" type="number" inputmode="numeric" min="1" step="1">
     </label>
