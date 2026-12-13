@@ -8,10 +8,27 @@ export const CREDIT = words(`udhaar udhar credit baki baaki dhar উধার �
 export const PAYMENT = words(`paid payment jama diye dilo জমা দিল দিলো দিলেন जमा दिए পেইড পেমেন্ট पेड पेमेंट
   kottaru kotru pavati ಜಮಾ ಕೊಟ್ಟರು ಕೊಟ್ರು ಕೊಟ್ಟ ಪಾವತಿ ಪೇಮೆಂಟ್ ಪೇಡ್`);
 
+// "Today's account": a request for the day's summary when no customer is named.
+// With a name ("Ramesh ka hisaab") it is a balance question instead.
+export const SUMMARY = words(`hisaab hisab hishab summary report today aaj aajker হিসাব হিসেব আজকের
+  हिसाब हिसाब-किताब आज ಲೆಕ್ಕ ಇಂದಿನ`);
+
 // A number directly before one of these is a quantity, not money.
 export const UNITS = words(`kilo kilos kg g gm gram grams litre litres liter liters l ml
   packet packets piece pieces pc pcs dozen केजी কেজি কিলো গ্রাম লিটার প্যাকেট পিস টা টি ডজন
   किलो ग्राम लीटर पैकेट पीस दर्जन ಕೆಜಿ ಕಿಲೋ ಗ್ರಾಂ ಲೀಟರ್ ಪ್ಯಾಕೆಟ್ ಪೀಸ್ ಡಜನ್`);
+
+// Unit words grouped by what they measure, so "2 kilo" and "২ কেজি" are the same unit
+// when remembering prices.
+export const UNIT_GROUPS = {
+  kg: 'kilo kilos kg केजी কেজি কিলো किलो ಕೆಜಿ ಕಿಲೋ',
+  g: 'g gm gram grams গ্রাম ग्राम ಗ್ರಾಂ',
+  l: 'litre litres liter liters l লিটার लीटर ಲೀಟರ್',
+  ml: 'ml',
+  packet: 'packet packets প্যাকেট पैकेट ಪ್ಯಾಕೆಟ್',
+  piece: 'piece pieces pc pcs পিস টা টি पीस ಪೀಸ್',
+  dozen: 'dozen ডজন दर्जन ಡಜನ್',
+};
 
 export const CURRENCY = words('rupee rupees rs inr taka takar টাকা টাকার रुपये रुपया रुपए rupayi ರೂಪಾಯಿ ರೂ');
 
@@ -44,15 +61,16 @@ export function aliasesFor(name, spellings = []) {
   return { full, first, last };
 }
 
-const sample = (id, name, opening, spellings) => ({
-  id, name, opening, phone: '', spellings, ...aliasesFor(name, spellings),
+// daysOld: how long ago the opening balance was run up, so the demo has debts of different ages.
+const sample = (id, name, opening, spellings, { daysOld = 0, limit = 0 } = {}) => ({
+  id, name, opening, phone: '', spellings, daysOld, limit, ...aliasesFor(name, spellings),
 });
 
 // Sample customers for demos, with the spellings speech recognition tends to produce.
 export const SEED_CUSTOMERS = [
-  sample('ramesh-das', 'Ramesh Das', 340, ['ramesh dass', 'রমেশ দাস', 'রমেশ দাশ', 'रमेश दास', 'ರಮೇಶ್ ದಾಸ್']),
-  sample('ramesh-roy', 'Ramesh Roy', 90, ['ramesh ray', 'রমেশ রায়', 'रमेश रॉय', 'रमेश राय', 'ರಮೇಶ್ ರಾಯ್']),
+  sample('ramesh-das', 'Ramesh Das', 340, ['ramesh dass', 'রমেশ দাস', 'রমেশ দাশ', 'रमेश दास', 'ರಮೇಶ್ ದಾಸ್'], { daysOld: 12, limit: 500 }),
+  sample('ramesh-roy', 'Ramesh Roy', 90, ['ramesh ray', 'রমেশ রায়', 'रमेश रॉय', 'रमेश राय', 'ರಮೇಶ್ ರಾಯ್'], { daysOld: 48 }),
   sample('sunita-sharma', 'Sunita Sharma', 0, ['sunita sarma', 'সুনীতা শর্মা', 'সুনিতা শর্মা', 'सुनीता शर्मा', 'ಸುನೀತಾ ಶರ್ಮಾ', 'ಸುನಿತಾ ಶರ್ಮಾ']),
-  sample('abdul-karim', 'Abdul Karim', 1250, ['abdul kareem', 'আব্দুল করিম', 'আবদুল করিম', 'অবদুল করিম', 'अब्दुल करीम', 'ಅಬ್ದುಲ್ ಕರೀಮ್']),
-  sample('mita-ghosh', 'Mita Ghosh', 60, ['mita gosh', 'meeta ghosh', 'মিতা ঘোষ', 'मीता घोष', 'मिता घोष', 'ಮೀತಾ ಘೋಷ್', 'ಮಿತಾ ಘೋಷ್']),
+  sample('abdul-karim', 'Abdul Karim', 1250, ['abdul kareem', 'আব্দুল করিম', 'আবদুল করিম', 'অবদুল করিম', 'अब्दुल करीम', 'ಅಬ್ದುಲ್ ಕರೀಮ್'], { daysOld: 34, limit: 1500 }),
+  sample('mita-ghosh', 'Mita Ghosh', 60, ['mita gosh', 'meeta ghosh', 'মিতা ঘোষ', 'मीता घोष', 'मिता घोष', 'ಮೀತಾ ಘೋಷ್', 'ಮಿತಾ ಘೋಷ್'], { daysOld: 5 }),
 ];

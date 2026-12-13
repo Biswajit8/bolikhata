@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0b6b3a">
+  <title>BoliKhata · statement</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/statement.js"></script>
+</head>
+<body>
+<div id="app" class="statement">
+  <section class="screen">
+    <header class="topbar">
+      <div>
+        <h1 id="stmt-title"></h1>
+        <p class="tagline" id="stmt-at"></p>
+      </div>
+      <img src="icons/icon.svg" alt="" width="44" height="44">
+    </header>
+    <div class="languages" role="group" aria-label="Language">
+      <button type="button" data-lang="bn-IN">বাংলা</button>
+      <button type="button" data-lang="hi-IN">हिन्दी</button>
+      <button type="button" data-lang="kn-IN">ಕನ್ನಡ</button>
+      <button type="button" data-lang="en-IN">English</button>
+    </div>
+    <p id="stmt-broken" class="notice" hidden></p>
+    <div id="stmt-body" hidden>
+      <h2 id="stmt-name"></h2>
+      <div class="balance-card">
+        <span class="label" id="stmt-due-label"></span>
+        <strong id="stmt-balance"></strong>
+      </div>
+      <a id="stmt-pay" class="button primary wide" hidden></a>
+      <ul id="stmt-entries" class="entries"></ul>
+      <p class="muted about" id="stmt-note"></p>
+    </div>
+  </section>
+</div>
+</body>
+</html>

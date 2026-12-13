@@ -76,7 +76,12 @@ export function createView({ ledger, getFlow, getShop, onDeleteEntry }) {
       return [row(...types.map((type) => button(tr(`intent.${type}`), () => flow.chooseType(type), 'primary'))), cancel];
     }
     if (step === 'who') return [row(...draft.matches.map((id) => pick(id))), cancel];
-    if (step === 'amount') return [keypad(flow), cancel];
+    if (step === 'amount') {
+      // Last time's price for the same goods, one tap away.
+      const suggestion = draft.suggested
+        ? button(rupees(draft.suggested), () => flow.enterAmount(draft.suggested), 'primary big') : null;
+      return [suggestion, keypad(flow), cancel].filter(Boolean);
+    }
     if (step === 'unknown') {
       const people = [...ledger.customers()].sort((a, b) => a.name.localeCompare(b.name));
       // Most often the name is new, so adding comes first; a misheard name can be picked below.
@@ -108,6 +113,28 @@ export function createView({ ledger, getFlow, getShop, onDeleteEntry }) {
       el('b', { textContent: `${sign}${rupees(entry.amount)}` }),
     );
     return el('li', {}, row);
+  }
+
+  const reminderText = (person) => tr('reminder', {
+    shop: getShop() || tr('defaultShop'), name: person.name, due: digits(ledger.balance(person.id)),
+  });
+
+  // "34 days · Over limit"
+  const owedNote = (info) => [info.days ? tr('daysOwed', { days: info.days }) : tr('today'), info.overLimit ? tr('overLimit') : '']
+    .filter(Boolean).join(' · ');
+
+  function remindRow(info, flow) {
+    const person = ledger.customer(info.id);
+    const row = button('', () => flow.show('customer', info.id), 'person due');
+    row.append(
+      el('span', { className: 'avatar', textContent: initial(person.name) }),
+      el('span', { className: 'who' }, el('strong', { textContent: person.name }), el('small', { textContent: owedNote(info) })),
+      el('b', { textContent: rupees(info.due) }),
+    );
+    const send = el('a', {
+      className: 'button', href: whatsappLink(person.phone, reminderText(person)), target: '_blank', rel: 'noopener', textContent: tr('whatsapp'),
+    });
+    return el('li', { className: 'remind-row' }, row, send);
   }
 
   function renderHome(state, flow) {
@@ -144,6 +171,11 @@ export function createView({ ledger, getFlow, getShop, onDeleteEntry }) {
     }
     $('view-customer').hidden = !state.customerId || Boolean(state.prompt);
 
+    $('hands-free').setAttribute('aria-pressed', String(state.handsFree));
+    const urgent = ledger.toRemind(3);
+    $('remind-card').hidden = !urgent.length;
+    $('remind-list').replaceChildren(...urgent.map((info) => remindRow(info, flow)));
+
     const recent = ledger.recent(6);
     $('recent').replaceChildren(...(recent.length
       ? recent.map((e) => entryRow(e, { showName: true, onTap: () => flow.show('customer', e.customerId) }))
@@ -153,6 +185,22 @@ export function createView({ ledger, getFlow, getShop, onDeleteEntry }) {
   function renderCustomers(flow) {
     const totals = ledger.totals();
     $('customers-summary').textContent = tr('customersSummary', { count: totals.customers, due: digits(totals.due) });
+    // Money owed, split by how old it is.
+    const age = ledger.ageing();
+    const total = age.recent + age.month + age.old;
+    $('ageing').hidden = !total;
+    if (total) {
+      const parts = [['recent', 'ageRecent'], ['month', 'ageMonth'], ['old', 'ageOld']];
+      $('age-bar').replaceChildren(...parts.map(([key]) => {
+        const part = el('span', { className: `age-${key}` });
+        part.style.width = `${(age[key] / total) * 100}%`;
+        return part;
+      }));
+      $('age-legend').replaceChildren(...parts.map(([key, label]) => el('span', {},
+        el('i', { className: `age-${key}` }), tr(label), el('b', { textContent: rupees(age[key]) }))));
+    }
+    const owing = new Map(ledger.collections().map((info) => [info.id, info]));
+
     const query = $('search').value.trim().toLowerCase();
     const all = ledger.customers();
     const shown = all
@@ -167,7 +215,7 @@ export function createView({ ledger, getFlow, getShop, onDeleteEntry }) {
     }
     $('customer-list').replaceChildren(...shown.map(({ c, due, last }) => {
       const row = button('', () => flow.show('customer', c.id), `person ${due > 0 ? 'due' : 'clear'}`);
-      const sub = [c.phone, last ? day(last) : ''].filter(Boolean).join(' · ');
+      const sub = owing.has(c.id) ? owedNote(owing.get(c.id)) : [c.phone, last ? day(last) : ''].filter(Boolean).join(' · ');
       row.append(
         el('span', { className: 'avatar', textContent: initial(c.name) }),
         el('span', { className: 'who' }, el('strong', { textContent: c.name }), sub ? el('small', { textContent: sub }) : null),
@@ -186,8 +234,13 @@ export function createView({ ledger, getFlow, getShop, onDeleteEntry }) {
     $('customer-balance').textContent = due > 0 ? rupees(due) : tr('settled');
     $('customer-balance').parentElement.classList.toggle('clear', due <= 0);
     $('got-payment').disabled = due <= 0;
+    $('collect-upi').disabled = due <= 0;
+    const over = person.limit > 0 && due > person.limit;
+    $('customer-limit').textContent = person.limit
+      ? [tr('limitOf', { limit: digits(person.limit) }), over ? tr('overLimit') : ''].filter(Boolean).join(' · ') : '';
+    $('customer-limit').classList.toggle('over', over);
 
-    const reminder = tr('reminder', { shop: getShop() || tr('defaultShop'), name: person.name, due: digits(due) });
+    const reminder = reminderText(person);
     $('remind-whatsapp').href = whatsappLink(person.phone, reminder);
     $('remind-sms').href = smsLink(person.phone, reminder);
     $('remind-label').hidden = due <= 0;

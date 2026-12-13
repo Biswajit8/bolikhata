@@ -1,46 +1,57 @@
-# BoliKhata demo script (about 6 minutes)
+# BoliKhata demo script (about 7 minutes)
 
 ## The day before
 
-1. **Publish over HTTPS** (GitHub Pages; see README). The phone microphone does not work on a plain `http://` address.
-2. On the demo phone (Android, Chrome), open the link, then use **⋮ → Install app**. Launch it from the home screen icon so it runs full screen.
-3. **Install the speech voices:** Android Settings → *Text-to-speech output* → Google → *Install voice data* → Bengali (India), Hindi (India) and Kannada (India). Without them, replies are spoken in English.
-4. Tap the mic once and **allow the microphone**.
-5. On the welcome screen, enter a believable shop name (e.g. *Maa Tara Stores*) and choose **Try with sample customers**.
-6. Rehearse the whole script twice. Then go to **More → Demo tools → Load sample customers** so the numbers start clean.
+1. On the demo phone (Android, Chrome), open **https://biswajit8.github.io/bolikhata/**, then use **⋮ → Install app**. Launch it from the home screen icon so it runs full screen.
+2. **Install the speech voices:** Android Settings → *Text-to-speech output* → Google → *Install voice data* → Bengali (India), Hindi (India) and Kannada (India). Without them, replies are spoken in English.
+3. Tap the mic once and **allow the microphone**.
+4. On the welcome screen, enter a believable shop name (e.g. *Maa Tara Stores*) and choose **Try with sample customers**.
+5. In **More**, enter a **UPI ID**. Use your own if you want to show a real ₹1 payment.
+6. Rehearse the whole script twice. Then go to **More → Demo tools → Load sample customers** so the numbers start clean. The UPI ID stays.
 7. Turn on Do Not Disturb, and set screen timeout to 10 minutes.
 
 **On the day:** check the venue Wi-Fi or use mobile data, because voice recognition needs internet. If the network fails, use **More → Demo tools**: tapping a sentence runs it exactly as if it was spoken. You can also show **Type an entry**, which works offline.
 
 ## The script
 
-**1. The problem (30 s).** Most neighbourhood shops still run credit in a paper *khata*. The shopkeeper's hands are full while the customer waits, so entries are written later, from memory, or not at all. Disputes follow.
+**1. The problem (30 s).** Most neighbourhood shops still run credit in a paper *khata*. The shopkeeper's hands are full while the customer waits, so entries are written later, from memory, or not at all. Disputes follow, and money owed for months is quietly forgotten.
 
-**2. One sentence, while packing (1 min).** Speak in Bengali, Hindi or English, whichever suits the room:
+**2. One sentence, while packing (45 s).**
 
 > “Ramesh Das rice 2 kilo 120 udhaar”
 
-BoliKhata reads it back: *“Ramesh Das, 120 rupees credit. Save?”* Say **“yes”**. The entry is saved and the balance is now 460.
-Point out the receipt card, then tap **WhatsApp**: the message is ready to send in the shopkeeper's language.
+BoliKhata reads it back: *“Ramesh Das, 120 rupees credit. Save?”* Say **“yes”**. The entry is saved, the balance is now 460, and a WhatsApp receipt is ready to send.
 
-**3. It asks instead of guessing (1.5 min).**
-- “Ramesh 50 udhaar” → *“Ramesh Das or Ramesh Roy?”* Say “Roy”, or tap the name.
-- “Mita 100 jama” → *“Only 60 rupees due.”* It refuses an overpayment.
-- “Mita 2500 udhaar”, then “yes” → a large amount needs a second tap, so a misheard number can't slip through.
-- Say “yes” in the middle of other talk → nothing is saved; a YES counts only if nothing else was said.
+**3. Hands-free, like a real queue (1 min).** Tap **Hands-free**. Now don't touch the phone:
+- “Ramesh Das 200 udhaar” → *“…This crosses the 500 rupee limit. Save?”* Say “no”. **Credit limits are spoken before the mistake happens.**
+- “Sunita rice 3 kilo udhaar” → *“rice 3 kilo: 180 rupees, like last time?”* Say “yes”, then “yes”. **It remembered the price of rice.**
+- “aaj ka hisaab” → it speaks the day's credit, collections, total due, and who to remind first.
 
-**4. Four languages, one book (1 min).** Tap **বাংলা** and say *“অবদুল কত”* → *“Abdul Karim-এর বাকি 1250 টাকা।”*. Tap **हिन्दी** and say *“मीता ने 50 रुपये जमा”*. Tap **ಕನ್ನಡ** and say *“ಅಬ್ದುಲ್ ಎಷ್ಟು ಬಾಕಿ”*. The whole app, including spoken replies and the digits of every amount, switches language.
+Tap **Hands-free** again to stop.
 
-**5. The shop at a glance (1 min).** Go back to **Khata**: total due, credit given today, collected today. Open **Customers**: sorted by who owes most. Open **Abdul Karim** → **Remind: WhatsApp**: a polite reminder, ready to send.
+**4. It asks instead of guessing (45 s).**
+- “Ramesh 50 udhaar” → *“Ramesh Das or Ramesh Roy?”*
+- “Mita 100 jama” → *“Only 60 rupees due.”*
+- “Mita 2500 udhaar”, “yes” → a large amount needs a tap, even in hands-free mode.
 
-**6. Trust and privacy (30 s).** Go to **More**. The book stays on the phone: no login and no server. It can be backed up to a file and exported to Excel (CSV). It installs like an app and works offline for typed entries.
+**5. Four languages, one book (45 s).** Tap **বাংলা** and say *“অবদুল কত”*. Tap **हिन्दी** and say *“मीता ने 50 रुपये जमा”*. Tap **ಕನ್ನಡ** and say *“ಅಬ್ದುಲ್ ಎಷ್ಟು ಬಾಕಿ”*. Screens, spoken replies and even the digits switch language.
 
-**7. Close (30 s).** Built for the shopkeeper who will never fill in a form: one sentence, one YES.
+**6. Getting paid (1.5 min).** This is where the money is.
+- On **Khata**, show **Remind today**: Abdul Karim, ₹1,250, owed for 34 days. One tap sends a polite WhatsApp reminder.
+- Open **Customers**: the bar shows how much money is more than 30 days old.
+- Open **Abdul Karim** → **Collect by UPI**. A judge can scan the QR with any UPI app and see the exact amount filled in. Change the amount to show a part payment. Tap **Payment received**: it's recorded.
+
+**7. The customer's side, on a judge's phone (1 min).** On Abdul's page tap **Statement QR** and ask a judge to scan it with their own phone camera. Their phone shows Abdul's khata, in the language they choose, with a **Pay by UPI** button. Then explain: there is no server and no login. The whole statement is inside the link, and nothing was uploaded.
+
+**8. Trust and privacy (30 s).** The book stays on the phone. It can be backed up and exported to Excel, it installs like an app, and typed entries work offline.
+
+**9. Close (15 s).** One sentence to record a sale, one scan to get paid. Built for the shopkeeper who will never fill in a form.
 
 ## Likely questions
 
 - **How accurate is the voice?** It uses Chrome's speech recognition. The transcript is always shown, and nothing saves without a YES, so a mistake is visible and costs one “no”.
 - **Why no AI model?** Parsing is rule-based on purpose. It is free, instant, predictable and private, and it understands four scripts and mixed speech. An AI fallback for messy sentences is a possible next step.
+- **Does UPI payment update the book automatically?** Not yet. The shopkeeper confirms with one tap after checking their UPI app. Automatic confirmation needs a payment gateway or bank partnership, which is the next step.
+- **How can a statement work without a server?** The statement is compressed into the link, after the `#`, and browsers never send that part to a server. The customer's phone decodes it. It is a snapshot, so a new QR shows the latest balance.
 - **What if the phone is lost?** Today: the backup file. Next step: optional cloud sync with a login.
-- **Can customers see their balance?** They get a WhatsApp or SMS receipt with every entry. A customer-facing view is a possible next step.
 - **What does it cost to run?** Nothing per shop today. It is static files on free hosting with no server.

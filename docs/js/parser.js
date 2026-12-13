@@ -1,5 +1,5 @@
 // Turns one spoken or typed sentence into a structured command. No AI model, no network.
-import { BALANCE, CREDIT, PAYMENT, UNITS, CURRENCY, FILLERS, YES, NO, POLITE } from './lexicon.js';
+import { BALANCE, CREDIT, PAYMENT, SUMMARY, UNITS, UNIT_GROUPS, CURRENCY, FILLERS, YES, NO, POLITE } from './lexicon.js';
 
 export const MAX_AMOUNT = 100000;
 
@@ -24,7 +24,7 @@ export const tokenize = (text) => normalize(text).split(/\s+/).filter(Boolean);
 const isNumber = (token) => /^\d+(\.\d+)?$/.test(token);
 
 const isReserved = (t) =>
-  isNumber(t) || [BALANCE, CREDIT, PAYMENT, UNITS, CURRENCY, FILLERS, YES, NO].some((s) => s.has(t));
+  isNumber(t) || [BALANCE, CREDIT, PAYMENT, SUMMARY, UNITS, CURRENCY, FILLERS, YES, NO].some((s) => s.has(t));
 
 export function editDistance(a, b) {
   const x = [...a];
@@ -48,6 +48,7 @@ export function findIntent(tokens) {
   if (has(CREDIT) && has(PAYMENT)) return 'both';
   if (has(CREDIT)) return 'credit';
   if (has(PAYMENT)) return 'payment';
+  if (has(SUMMARY)) return 'summary';
   return null;
 }
 
@@ -131,10 +132,12 @@ function singleAmount(tokens) {
 
 export function parseCommand(text, customers) {
   const tokens = tokenize(text);
-  const intent = findIntent(tokens);
   const { ids, used } = findCustomers(tokens, customers);
+  // "Ramesh ka hisaab" asks for one customer's balance; "aaj ka hisaab" for the day.
+  const found = findIntent(tokens);
+  const intent = found === 'summary' && ids.length ? 'balance' : found;
   const { amount, index } = singleAmount(tokens);
-  const keyword = (t) => [BALANCE, CREDIT, PAYMENT, CURRENCY, FILLERS].some((s) => s.has(t));
+  const keyword = (t) => [BALANCE, CREDIT, PAYMENT, SUMMARY, CURRENCY, FILLERS].some((s) => s.has(t));
   const item = tokens.filter((t, i) => !used.has(i) && i !== index && !keyword(t)).join(' ');
   const guess = leadingName(tokens).map((i) => tokens[i]).join(' ');
   return { intent, matches: ids, amount, item, guess };
@@ -164,4 +167,18 @@ export function pickCandidate(text, candidates) {
 
 export function parseAmountReply(text) {
   return singleAmount(tokenize(text)).amount;
+}
+
+const UNIT_OF = new Map(Object.entries(UNIT_GROUPS)
+  .flatMap(([unit, list]) => list.split(/\s+/).map((word) => [word.normalize('NFC'), unit])));
+
+// "rice 2 kilo" -> { name: 'rice', qty: 2, unit: 'kg' }, used to remember prices.
+// Returns null unless there is exactly one quantity with a unit and a name for the goods.
+export function parseItem(item) {
+  const tokens = tokenize(item);
+  const at = tokens.findIndex((t, i) => isNumber(t) && UNIT_OF.has(tokens[i + 1]));
+  if (at < 0 || tokens.filter(isNumber).length !== 1) return null;
+  const name = tokens.filter((t, i) => i !== at && i !== at + 1).join(' ');
+  const qty = Number(tokens[at]);
+  return name && qty > 0 ? { name, qty, unit: UNIT_OF.get(tokens[at + 1]) } : null;
 }

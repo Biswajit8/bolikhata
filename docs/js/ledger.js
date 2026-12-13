@@ -1,11 +1,19 @@
 // The credit book. Data stays on this device (localStorage), with an in-memory fallback.
 import { SEED_CUSTOMERS, aliasesFor } from './lexicon.js';
+import { parseItem } from './parser.js';
 
 const KEY = 'bolikhata.v1';
 export const DUPLICATE_WINDOW_MS = 60000;
+export const DAY_MS = 86400000;
+// A debt counts as due for a reminder once it is this old, or the customer is over their limit.
+export const REMIND_AFTER_DAYS = 7;
 export const BACKUP_FORMAT = 'bolikhata-backup';
 
-const fresh = (samples = true) => ({ customers: samples ? structuredClone(SEED_CUSTOMERS) : [], entries: [], nextId: 1 });
+// Sample customers' opening balances are dated some days back, so debts have different ages.
+const fresh = (samples, now) => ({
+  customers: samples ? SEED_CUSTOMERS.map(({ daysOld, ...c }) => ({ ...structuredClone(c), since: now - daysOld * DAY_MS })) : [],
+  entries: [], nextId: 1, prices: {},
+});
 
 export const cleanName = (raw) => String(raw ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)
   .replace(/(^|\s)(\p{Ll})/gu, (_, gap, letter) => gap + letter.toUpperCase());
@@ -22,14 +30,15 @@ export function cleanPhone(raw) {
 export const splitSpellings = (raw) => (Array.isArray(raw) ? raw : String(raw ?? '').split(','))
   .map((s) => String(s).trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 12);
 
-function makeCustomer({ id, name, phone = '', opening = 0, spellings = [] }) {
-  return { id, name, phone, opening, spellings, ...aliasesFor(name, spellings) };
+// since: when the opening balance was run up. limit: the most credit allowed (0 = no limit).
+function makeCustomer({ id, name, phone = '', opening = 0, spellings = [], since = 0, limit = 0 }) {
+  return { id, name, phone, opening, spellings, since, limit, ...aliasesFor(name, spellings) };
 }
 
 const isWhole = (n) => Number.isInteger(n) && n >= 0;
 
 // Accepts saved data or a backup file. Returns clean data, or null if it cannot be trusted.
-export function sanitize(raw) {
+export function sanitize(raw, now = Date.now()) {
   if (!Array.isArray(raw?.customers) || !Array.isArray(raw?.entries)) return null;
   const seeds = new Map(SEED_CUSTOMERS.map((c) => [c.id, c]));
   const customers = [];
@@ -41,6 +50,7 @@ export function sanitize(raw) {
       : seeds.get(c.id)?.spellings ?? splitSpellings(c.full ?? []);
     customers.push(makeCustomer({
       id: c.id, name, phone: cleanPhone(c.phone) || '', opening: isWhole(c.opening) ? c.opening : 0, spellings,
+      since: Number.isFinite(c.since) ? c.since : null, limit: isWhole(c.limit) ? c.limit : 0,
     }));
   }
   const known = new Set(customers.map((c) => c.id));
@@ -53,13 +63,21 @@ export function sanitize(raw) {
   }
   const numbers = [...entries.map((e) => e.id), ...customers.map((c) => Number(c.id.split('-').pop()) || 0)];
   const nextId = Math.max(Number.isInteger(raw.nextId) ? raw.nextId : 1, ...numbers.map((n) => n + 1));
-  return { customers, entries, nextId };
+  // Older data has no date for opening balances: use the customer's first entry, or now.
+  for (const c of customers) {
+    if (c.since === null) c.since = entries.find((e) => e.customerId === c.id)?.at ?? now;
+  }
+  const prices = {};
+  for (const [key, p] of Object.entries(raw.prices ?? {})) {
+    if (typeof key === 'string' && Number.isFinite(p?.per) && p.per > 0 && Number.isFinite(p.at)) prices[key] = { per: p.per, at: p.at };
+  }
+  return { customers, entries, nextId, prices };
 }
 
 export function createLedger(storage, now = () => Date.now()) {
-  let data = fresh();
+  let data = fresh(true, now());
   try {
-    const saved = sanitize(JSON.parse(storage?.getItem(KEY)));
+    const saved = sanitize(JSON.parse(storage?.getItem(KEY)), now());
     if (saved) data = saved;
   } catch {
     // Unreadable or blocked storage: start from the demo data.
@@ -105,6 +123,66 @@ export function createLedger(storage, now = () => Date.now()) {
       };
     },
 
+    // How old the unpaid money is. Payments clear the oldest credit first, so what is left
+    // is the most recent credit. Returns the unpaid pieces, oldest first.
+    unpaid(id) {
+      const person = customer(id);
+      if (!person) return [];
+      const mine = data.entries.filter((e) => e.customerId === id);
+      const pieces = [{ at: person.since, amount: person.opening }, ...mine.filter((e) => e.type === 'credit')]
+        .filter((p) => p.amount > 0).map((p) => ({ at: p.at, amount: p.amount }));
+      let paid = mine.filter((e) => e.type === 'payment').reduce((sum, e) => sum + e.amount, 0);
+      while (paid > 0 && pieces.length) {
+        const used = Math.min(paid, pieces[0].amount);
+        pieces[0].amount -= used;
+        paid -= used;
+        if (!pieces[0].amount) pieces.shift();
+      }
+      return pieces;
+    },
+
+    // Customers who owe money, most urgent first: a bigger amount owed for longer ranks higher.
+    collections() {
+      const today = now();
+      return data.customers.map((c) => {
+        const due = balance(c.id);
+        const pieces = this.unpaid(c.id);
+        const days = pieces.length ? Math.floor((today - pieces[0].at) / DAY_MS) : 0;
+        const lastPaid = data.entries.findLast((e) => e.customerId === c.id && e.type === 'payment')?.at ?? null;
+        const overLimit = c.limit > 0 && due > c.limit;
+        return { id: c.id, due, days, lastPaid, overLimit, score: due * (1 + days / 15) * (overLimit ? 1.5 : 1) };
+      })
+        .filter((c) => c.due > 0)
+        .sort((a, b) => b.score - a.score);
+    },
+
+    // Who to remind today: owed for at least a week, or over their credit limit.
+    toRemind(count = 5) {
+      return this.collections().filter((c) => c.days >= REMIND_AFTER_DAYS || c.overLimit).slice(0, count);
+    },
+
+    // Money owed across the shop, by how old it is.
+    ageing() {
+      const today = now();
+      const buckets = { recent: 0, month: 0, old: 0 };
+      for (const c of data.customers) {
+        for (const piece of this.unpaid(c.id)) {
+          const days = (today - piece.at) / DAY_MS;
+          buckets[days <= 15 ? 'recent' : days <= 30 ? 'month' : 'old'] += piece.amount;
+        }
+      }
+      return buckets;
+    },
+
+    // The last price paid for the same goods: "rice 3 kilo" after "rice 2 kilo" for 120 gives 180.
+    priceFor(item) {
+      const parsed = parseItem(item ?? '');
+      const known = parsed && data.prices[`${parsed.name}|${parsed.unit}`];
+      if (!known) return null;
+      const total = Math.round(known.per * parsed.qty);
+      return total > 0 ? { ...parsed, per: known.per, total } : null;
+    },
+
     add({ customerId, type, amount, item = '' }) {
       if (!customer(customerId)) throw new Error('Unknown customer');
       if (type !== 'credit' && type !== 'payment') throw new Error('Unknown entry type');
@@ -112,6 +190,8 @@ export function createLedger(storage, now = () => Date.now()) {
       if (type === 'payment' && amount > balance(customerId)) throw new Error('Overpayment');
       const entry = { id: data.nextId++, customerId, type, amount, item: String(item).slice(0, 80), at: now() };
       data.entries.push(entry);
+      const goods = type === 'credit' ? parseItem(entry.item) : null;
+      if (goods) data.prices[`${goods.name}|${goods.unit}`] = { per: amount / goods.qty, at: entry.at };
       persist();
       return entry;
     },
@@ -146,6 +226,8 @@ export function createLedger(storage, now = () => Date.now()) {
         phone: cleanPhone(fields.phone) || '',
         opening: isWhole(fields.opening) ? fields.opening : 0,
         spellings: splitSpellings(fields.spellings),
+        since: now(),
+        limit: isWhole(fields.limit) ? fields.limit : 0,
       });
       data.customers.push(added);
       persist();
@@ -158,7 +240,8 @@ export function createLedger(storage, now = () => Date.now()) {
       if (index < 0 || !name) return null;
       const old = data.customers[index];
       const updated = makeCustomer({
-        id, name, opening: old.opening,
+        id, name, opening: old.opening, since: old.since,
+        limit: fields.limit === undefined ? old.limit : (isWhole(fields.limit) ? fields.limit : 0),
         phone: fields.phone === undefined ? old.phone : cleanPhone(fields.phone) || '',
         spellings: fields.spellings === undefined ? old.spellings : splitSpellings(fields.spellings),
       });
@@ -179,7 +262,7 @@ export function createLedger(storage, now = () => Date.now()) {
     exportData: () => ({ format: BACKUP_FORMAT, version: 1, exportedAt: new Date(now()).toISOString(), ...structuredClone(data) }),
 
     importData(raw) {
-      const clean = sanitize(raw);
+      const clean = sanitize(raw, now());
       if (!clean) return false;
       data = clean;
       persist();
@@ -187,7 +270,7 @@ export function createLedger(storage, now = () => Date.now()) {
     },
 
     reset(samples = true) {
-      data = fresh(samples);
+      data = fresh(samples, now());
       persist();
     },
   };

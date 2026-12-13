@@ -5,7 +5,12 @@ import { t } from './i18n.js';
 
 export const LIMITS = {
   listenMs: 6000, answerMs: 10000, graceMs: 20000, undoMs: 10000, largeAmount: 2000, minConfidence: 0.6,
+  handsFreeIdleMs: 60000,
 };
+
+// Questions that must be answered by a tap, even in hands-free mode: a large amount (a
+// misheard number must not slip through) and picking or typing a customer's name.
+const TAP_ONLY = ['large', 'unknown', 'newName'];
 
 // Keys into i18n.js. Each reply is shown and spoken in the shopkeeper's chosen language.
 const MIC_PROBLEMS = {
@@ -29,6 +34,7 @@ export function createFlow({
   const state = {
     screen: 'home', status: 'Ready', language: 'bn-IN', transcript: '', reply: '',
     prompt: null, saved: null, manual: null, customerId: null, failures: 0,
+    handsFree: false, idleMs: 0,
   };
   let turn = 0; // Bumped to make late microphone and speech callbacks harmless.
   let promptTimers = [];
@@ -55,13 +61,17 @@ export function createFlow({
 
   // Show a reply, speak it, and run "after" only once speech has finished.
   // English goes along too, for phones that have no voice for the chosen language.
+  // In hands-free mode, a finished turn goes straight back to listening for the next entry.
   async function say(key, params = {}, after = null) {
     const mine = turn;
     const text = translate(state.language, key, params);
     state.reply = text;
     emit();
     await voice.speak(text, { lang: state.language, fallback: t('en', key, params) });
-    if (mine === turn && after) after();
+    if (mine !== turn) return undefined;
+    if (after) return after();
+    if (state.handsFree && !state.prompt && state.screen === 'home') return hear(LIMITS.listenMs);
+    return undefined;
   }
 
   function ask(step, draft, key, params = {}, { listen = false, source } = {}) {
@@ -74,7 +84,7 @@ export function createFlow({
       const total = LIMITS.answerMs + LIMITS.graceMs;
       promptTimers.push(timers.setTimeout(() => cancel('timeout'), total));
     }
-    const hearAnswer = listen && source === 'voice';
+    const hearAnswer = (listen && source === 'voice') || (state.handsFree && !TAP_ONLY.includes(step));
     return say(key, params, hearAnswer ? () => hear(LIMITS.answerMs) : null);
   }
 
@@ -88,6 +98,7 @@ export function createFlow({
   // Opened by a tap, the form appears silently. Opened because voice failed, it says why.
   function openManual(reasonKey = '', draft = {}, params = {}) {
     interrupt();
+    state.handsFree = false;
     closePrompt();
     state.failures = 0;
     state.status = 'Ready';
@@ -138,12 +149,22 @@ export function createFlow({
       state.customerId = draft.customerId;
       return say('owes', { name, amount: due });
     }
-    if (draft.amount == null) return ask('amount', draft, 'amount');
+    if (draft.amount == null) {
+      // Same goods as before ("rice 3 kilo" after "rice 2 kilo" for 120): offer last time's price.
+      const price = draft.type === 'credit' ? ledger.priceFor(draft.item) : null;
+      if (price) {
+        return ask('amount', { ...draft, suggested: price.total }, 'amountSuggest',
+          { item: draft.item, amount: price.total }, { listen: true, source: draft.source });
+      }
+      return ask('amount', draft, 'amount');
+    }
     if (draft.type === 'payment' && draft.amount > due) {
       return ask('amount', { ...draft, amount: null }, 'onlyDue', { due });
     }
-    const question = draft.type === 'credit' ? 'confirmCredit' : 'confirmPayment';
-    return ask('confirm', draft, question, { name, amount: draft.amount }, { listen: true, source: draft.source });
+    const { limit } = ledger.customer(draft.customerId);
+    const overLimit = draft.type === 'credit' && limit > 0 && due + draft.amount > limit;
+    const question = draft.type === 'credit' ? (overLimit ? 'confirmOverLimit' : 'confirmCredit') : 'confirmPayment';
+    return ask('confirm', draft, question, { name, amount: draft.amount, limit }, { listen: true, source: draft.source });
   }
 
   // Large and duplicate checks run after the first YES (or after Save on the form).
@@ -196,7 +217,17 @@ export function createFlow({
     }
     state.failures = 0;
     closePrompt();
+    if (parsed.intent === 'summary') return summary();
     return advance(draft);
+  }
+
+  // "Aaj ka hisaab": today's credit and collections, the total due, and who to ask first.
+  function summary() {
+    state.status = 'Ready';
+    const { creditToday, paidToday, due } = ledger.totals();
+    const first = ledger.toRemind(3).map((c) => nameOf(c.id));
+    const remind = first.length ? { key: 'summaryRemind', params: { names: first.join(', ') } } : '';
+    return say('summary', { credit: creditToday, paid: paidToday, due, remind });
   }
 
   function answerYesNo(text) {
@@ -311,6 +342,7 @@ export function createFlow({
     }
     if (step === 'amount') {
       const amount = parseAmountReply(text);
+      if (amount == null && draft.suggested && parseReply(text).answer === 'yes') return enterAmount(draft.suggested);
       return amount != null ? enterAmount(amount) : fail('amount', draft, 'amount');
     }
     return startCommand(text, source);
@@ -339,11 +371,23 @@ export function createFlow({
         emit();
       });
       if (mine !== turn) return undefined;
+      state.idleMs = 0;
       return handleText(bestGuess(heard), { confidence: heard.confidence, source: 'voice' });
     } catch (error) {
       if (mine !== turn || error.code === 'aborted') return undefined;
       const draft = state.prompt?.draft;
-      if (MIC_PROBLEMS[error.code]) return openManual(MIC_PROBLEMS[error.code], draft);
+      if (MIC_PROBLEMS[error.code]) {
+        state.handsFree = false;
+        return openManual(MIC_PROBLEMS[error.code], draft);
+      }
+      // Hands-free and nobody speaking: keep listening quietly, and pause after a minute.
+      if (state.handsFree && !state.prompt && error.code === 'no-speech') {
+        state.idleMs += duration;
+        if (state.idleMs < LIMITS.handsFreeIdleMs) return hear(duration);
+        state.handsFree = false;
+        state.status = 'Ready';
+        return say('handsFreeOff');
+      }
       if (YES_NO_STEPS.includes(state.prompt?.step)) return misheard();
       state.status = state.prompt ? 'Check' : 'Ready';
       return fail('silence', draft, state.prompt?.step);
@@ -354,6 +398,28 @@ export function createFlow({
     state,
     answer, chooseType, chooseCustomer, enterAmount, startNewCustomer, proposeCustomer,
     handleText, openManual, cancel,
+
+    // Hands-free: the microphone reopens after every reply until switched off,
+    // or until a minute passes with nobody speaking.
+    setHandsFree(on) {
+      interrupt();
+      closePrompt();
+      state.handsFree = Boolean(on) && voice.supported && isOnline();
+      state.idleMs = 0;
+      state.status = 'Ready';
+      if (!on) return say('handsFreeOff');
+      if (!voice.supported) return openManual('mic.unsupported');
+      if (!isOnline()) return openManual('mic.offline');
+      voice.beep();
+      return say('handsFreeOn');
+    },
+
+    summary() {
+      interrupt();
+      closePrompt();
+      state.screen = 'home';
+      return summary();
+    },
 
     tapMic() {
       // "Tap to stop" means "I have finished": the pending listen then handles the words.
@@ -396,6 +462,7 @@ export function createFlow({
       if (state.prompt) state.reply = translate(state.language, 'notSaved');
       else if (state.screen === 'manual') state.reply = '';
       closePrompt();
+      if (screen !== 'home') state.handsFree = false;
       state.screen = screen;
       if (customerId !== undefined) state.customerId = customerId;
       state.status = 'Ready';

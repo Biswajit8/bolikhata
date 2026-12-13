@@ -2,7 +2,9 @@
 import { createLedger, cleanName, cleanPhone } from './ledger.js';
 import { createFlow } from './flow.js';
 import { createVoice } from './speech.js';
-import { createView, confirmDialog, toast } from './ui.js';
+import { createView, confirmDialog, toast, whatsappLink } from './ui.js';
+import { qrSvg } from './qr.js';
+import { isUpiId, upiLink, encodeStatement } from './share.js';
 import { t, LANGUAGES, amount } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +22,7 @@ function safeStorage() {
 const storage = safeStorage();
 
 function loadSettings() {
-  const defaults = { shopName: '', language: 'bn-IN', onboarded: false };
+  const defaults = { shopName: '', language: 'bn-IN', onboarded: false, upiId: '' };
   try {
     const saved = JSON.parse(storage?.getItem(SETTINGS_KEY));
     if (saved && typeof saved === 'object') return { ...defaults, ...saved };
@@ -66,7 +68,10 @@ const ask = (key, params, okKey, danger = false) => confirmDialog(tr(key, params
 document.querySelectorAll('[data-tab], [data-go]').forEach((b) => {
   b.addEventListener('click', () => {
     const screen = b.dataset.tab ?? b.dataset.go;
-    if (screen === 'more') $('shop-name').value = settings.shopName;
+    if (screen === 'more') {
+      $('shop-name').value = settings.shopName;
+      $('upi-id').value = settings.upiId;
+    }
     flow.show(screen);
   });
 });
@@ -83,6 +88,8 @@ $('mic').onclick = () => flow.tapMic();
 $('undo').onclick = () => flow.undo();
 $('open-manual').onclick = () => flow.openManual();
 $('view-customer').onclick = () => flow.show('customer');
+$('hands-free').onclick = () => flow.setHandsFree(!flow.state.handsFree);
+$('today-summary').onclick = () => flow.summary();
 
 $('manual-form').onsubmit = (event) => {
   event.preventDefault();
@@ -105,6 +112,7 @@ function openCustomerForm(id) {
   form.elements.name.value = person?.name ?? '';
   form.elements.phone.value = person?.phone ?? '';
   form.elements.spellings.value = person?.spellings.join(', ') ?? '';
+  form.elements.limit.value = person?.limit || '';
   $('opening-field').hidden = Boolean(person);
   $('delete-customer').hidden = !person;
   $('customer-form-error').textContent = '';
@@ -121,18 +129,20 @@ $('customer-form').onsubmit = (event) => {
   const name = cleanName(fields.name);
   const phone = cleanPhone(fields.phone);
   const opening = fields.opening === '' || fields.opening === undefined ? 0 : Number(fields.opening);
+  const limit = fields.limit === '' ? 0 : Number(fields.limit);
   const clash = ledger.findByName(name);
   const problem = !name ? 'nameRequired'
     : phone === null ? 'phoneInvalid'
       : !editing && !(Number.isInteger(opening) && opening >= 0 && opening <= 1000000) ? 'openingInvalid'
-        : clash && clash.id !== editing ? 'nameExists' : '';
+        : !(Number.isInteger(limit) && limit >= 0 && limit <= 10000000) ? 'limitInvalid'
+          : clash && clash.id !== editing ? 'nameExists' : '';
   if (problem) {
     $('customer-form-error').textContent = tr(problem);
     return;
   }
   const saved = editing
-    ? ledger.updateCustomer(editing, { name, phone, spellings: fields.spellings })
-    : ledger.addCustomer({ name, phone, opening, spellings: fields.spellings });
+    ? ledger.updateCustomer(editing, { name, phone, spellings: fields.spellings, limit })
+    : ledger.addCustomer({ name, phone, opening, spellings: fields.spellings, limit });
   toast(tr('customerSaved'));
   flow.show('customer', saved.id);
 };
@@ -161,7 +171,86 @@ async function deleteEntry(entry) {
   rerender();
 }
 
+// QR sheets: collect a payment by UPI, or hand the customer their statement.
+const sheet = $('sheet');
+$('sheet-close').onclick = () => sheet.close();
+const drawQr = (text, label) => $('sheet-qr').replaceChildren(qrSvg(text, { label }));
+
+function showSheet({ title, text, primary = '', onPrimary = null, link = null, amount = false }) {
+  $('sheet-title').textContent = title;
+  $('sheet-text').textContent = text;
+  $('sheet-primary').textContent = primary;
+  $('sheet-primary').hidden = !primary;
+  $('sheet-primary').disabled = false;
+  $('sheet-primary').onclick = onPrimary;
+  $('sheet-link').hidden = !link;
+  if (link) Object.assign($('sheet-link'), { textContent: link.label, href: link.href });
+  $('sheet-amount-field').hidden = !amount;
+  if (!sheet.open) sheet.showModal();
+}
+
+$('collect-upi').onclick = () => {
+  const person = ledger.customer(flow.state.customerId);
+  const due = ledger.balance(person.id);
+  if (!settings.upiId) {
+    toast(tr('upiMissing'));
+    $('shop-name').value = settings.shopName;
+    $('upi-id').value = '';
+    flow.show('more');
+    $('upi-id').focus();
+    return;
+  }
+  const input = $('sheet-amount');
+  input.value = due;
+  input.max = due;
+  const title = tr('upiScan', { shop: shop() });
+  showSheet({
+    title, text: tr('upiCheck'), primary: tr('paymentReceived'), amount: true,
+    onPrimary: () => {
+      sheet.close();
+      flow.saveManual({ type: 'payment', customerId: person.id, amount: input.value, item: 'UPI' });
+    },
+  });
+  // The QR follows the amount, so a part payment can be collected too.
+  const draw = () => {
+    const amount = Number(input.value);
+    const valid = Number.isInteger(amount) && amount > 0 && amount <= due;
+    $('sheet-primary').disabled = !valid;
+    $('sheet-qr').hidden = !valid;
+    if (valid) drawQr(upiLink({ upiId: settings.upiId, payee: shop(), amount, note: `BoliKhata ${person.name}` }), title);
+  };
+  input.oninput = draw;
+  draw();
+};
+
+$('show-statement').onclick = async () => {
+  const person = ledger.customer(flow.state.customerId);
+  const code = await encodeStatement({
+    shop: shop(), name: person.name, language: flow.state.language, opening: person.opening,
+    entries: ledger.entries(person.id).reverse(), balance: ledger.balance(person.id), upiId: settings.upiId, now: Date.now(),
+  });
+  const url = new URL(`statement.html#${code}`, location.href).href;
+  $('sheet-qr').hidden = false;
+  drawQr(url, tr('statement'));
+  showSheet({
+    title: person.name,
+    text: tr('statementScan', { name: person.name }),
+    link: { label: tr('shareStatement'), href: whatsappLink(person.phone, tr('statementMessage', { shop: shop(), name: person.name, link: url })) },
+  });
+};
+
 // More: shop, data, demo tools
+$('upi-id').addEventListener('change', (event) => {
+  const value = event.target.value.trim();
+  if (value && !isUpiId(value)) {
+    toast(tr('upiInvalid'));
+    return;
+  }
+  settings.upiId = value;
+  saveSettings();
+  if (value) toast(tr('upiSaved'));
+});
+
 $('shop-name').addEventListener('change', (event) => {
   settings.shopName = cleanName(event.target.value);
   event.target.value = settings.shopName;
@@ -242,7 +331,7 @@ $('restore-file').onchange = async (event) => {
 const DEMO_SENTENCES = [
   'Ramesh Das rice 2 kilo 120 udhaar', 'Ramesh 50 udhaar', 'Mita 100 jama', 'Sunita udhaar',
   'অবদুল কত', 'রমেশ দাস ১২০ টাকা বাকি', 'मीता ने ५० रुपये जमा', 'Abdul ka kitna baaki', 'ಅಬ್ದುಲ್ ಎಷ್ಟು ಬಾಕಿ', 'ರಮೇಶ್ ದಾಸ್ ಅಕ್ಕಿ ೨ ಕೆಜಿ ೧೨೦ ಉದ್ರಿ',
-  'Mita 2500 udhaar', 'Gopal Sen 80 udhaar',
+  'Mita 2500 udhaar', 'Gopal Sen 80 udhaar', 'aaj ka hisaab', 'Ramesh Das 200 udhaar', 'Sunita rice 3 kilo udhaar',
 ];
 const runSentence = (text) => {
   const confidence = $('test-noisy').checked ? 0.4 : 1;

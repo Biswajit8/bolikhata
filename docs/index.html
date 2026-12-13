@@ -68,6 +68,12 @@
     </button>
     <p id="status" role="status"></p>
     <p id="transcript" aria-live="polite"></p>
+    <div class="row tools">
+      <button type="button" id="hands-free" class="toggle" aria-pressed="false">
+        <span class="dot" aria-hidden="true"></span><span data-i18n="handsFree"></span>
+      </button>
+      <button type="button" id="today-summary" data-i18n="todaySummary"></button>
+    </div>
 
     <div id="reply-card" class="card" hidden>
       <p id="reply" aria-live="assertive"></p>
@@ -86,6 +92,11 @@
     <p class="hint" id="hint" data-i18n="hint"></p>
     <button type="button" id="open-manual" class="wide" data-i18n="typeInstead"></button>
 
+    <div id="remind-card" class="remind" hidden>
+      <h2 data-i18n="remindToday"></h2>
+      <ul id="remind-list" class="people"></ul>
+    </div>
+
     <div class="section-head">
       <h2 data-i18n="recent"></h2>
       <button type="button" class="link" data-go="customers" data-i18n="seeCustomers"></button>
@@ -102,6 +113,11 @@
       </div>
       <button type="button" id="add-customer" class="primary small" data-i18n="addCustomer"></button>
     </header>
+    <div class="ageing" id="ageing">
+      <p class="label" data-i18n="ageing"></p>
+      <div class="age-bar" id="age-bar"></div>
+      <div class="age-legend" id="age-legend"></div>
+    </div>
     <input id="search" type="search" autocomplete="off" data-i18n-placeholder="search" data-i18n-aria="search">
     <ul id="customer-list" class="people"></ul>
   </section>
@@ -117,10 +133,15 @@
     <div class="balance-card">
       <span class="label" data-i18n="balanceDue"></span>
       <strong id="customer-balance"></strong>
+      <span id="customer-limit" class="muted"></span>
     </div>
     <div class="row">
       <button type="button" id="give-credit" class="primary credit" data-i18n="giveCredit"></button>
       <button type="button" id="got-payment" class="primary" data-i18n="gotPayment"></button>
+    </div>
+    <div class="row">
+      <button type="button" id="collect-upi" data-i18n="collectUpi"></button>
+      <button type="button" id="show-statement" data-i18n="statement"></button>
     </div>
     <p class="label contact-label" id="remind-label" data-i18n="remind"></p>
     <div class="row" id="contact-row">
@@ -143,6 +164,7 @@
       <label class="field"><span data-i18n="name"></span><input name="name" maxlength="40" autocomplete="off" required></label>
       <label class="field"><span data-i18n="phone"></span><input name="phone" type="tel" inputmode="tel" maxlength="16" autocomplete="off"></label>
       <label class="field"><span data-i18n="spellings"></span><input name="spellings" autocomplete="off"><small data-i18n="spellingsHint"></small></label>
+      <label class="field"><span data-i18n="limit"></span><input name="limit" type="number" inputmode="numeric" min="0" step="1"></label>
       <label class="field" id="opening-field"><span data-i18n="opening"></span><input name="opening" type="number" inputmode="numeric" min="0" step="1"></label>
       <p id="customer-form-error" class="notice" role="alert"></p>
       <button class="primary big" data-i18n="save"></button>
@@ -183,6 +205,10 @@
       <button type="button" data-lang="kn-IN">ಕನ್ನಡ</button>
       <button type="button" data-lang="en-IN">English</button>
     </div>
+    <label class="field"><span data-i18n="upiId"></span>
+      <input id="upi-id" maxlength="120" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="email">
+      <small data-i18n="upiHint"></small>
+    </label>
     <button type="button" id="install" class="primary wide" data-i18n="install" hidden></button>
 
     <h2 data-i18n="yourData"></h2>
@@ -235,6 +261,19 @@
         <button value="ok" id="confirm-ok" class="primary"></button>
       </div>
     </form>
+  </dialog>
+  <dialog id="sheet">
+    <h2 id="sheet-title"></h2>
+    <div id="sheet-qr" class="qr"></div>
+    <label class="field" id="sheet-amount-field"><span data-i18n="amountLabel"></span>
+      <input id="sheet-amount" type="number" inputmode="numeric" min="1" step="1">
+    </label>
+    <p id="sheet-text" class="muted"></p>
+    <div class="stack">
+      <button type="button" id="sheet-primary" class="primary big"></button>
+      <a id="sheet-link" class="button" target="_blank" rel="noopener"></a>
+      <button type="button" id="sheet-close" data-i18n="close"></button>
+    </div>
   </dialog>
   <div id="toast" role="status" hidden></div>
 </div>
