@@ -241,7 +241,7 @@ $('restore-file').onchange = async (event) => {
 // then the Khata screen shows the question; answer it there with the buttons.
 const DEMO_SENTENCES = [
   'Ramesh Das rice 2 kilo 120 udhaar', 'Ramesh 50 udhaar', 'Mita 100 jama', 'Sunita udhaar',
-  'অবদুল কত', 'রমেশ দাস ১২০ টাকা বাকি', 'मीता ने ५० रुपये जमा', 'Abdul ka kitna baaki',
+  'অবদুল কত', 'রমেশ দাস ১২০ টাকা বাকি', 'मीता ने ५० रुपये जमा', 'Abdul ka kitna baaki', 'ಅಬ್ದುಲ್ ಎಷ್ಟು ಬಾಕಿ', 'ರಮೇಶ್ ದಾಸ್ ಅಕ್ಕಿ ೨ ಕೆಜಿ ೧೨೦ ಉದ್ರಿ',
   'Mita 2500 udhaar', 'Gopal Sen 80 udhaar',
 ];
 const runSentence = (text) => {

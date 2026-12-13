@@ -10,6 +10,7 @@ export function normalize(text) {
     .replace(/[​-‍]/g, '')
     .replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6))
     .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966))
+    .replace(/[೦-೯]/g, (d) => String(d.charCodeAt(0) - 0x0ce6))
     .replace(/(\d),(?=\d)/g, '$1') // 1,250 -> 1250
     .replace(/(\d)(?=\p{L})/gu, '$1 ') // 2kg -> 2 kg
     .replace(/(\p{L}\p{M}*)(?=\d)/gu, '$1 ') // rs120 -> rs 120
