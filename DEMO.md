@@ -37,7 +37,8 @@ Tap **Hands-free** again to stop.
 **5. Four languages, one book (45 s).** Tap **বাংলা** and say *“অবদুল কত”*. Tap **हिन्दी** and say *“मीता ने 50 रुपये जमा”*. Tap **ಕನ್ನಡ** and say *“ಅಬ್ದುಲ್ ಎಷ್ಟು ಬಾಕಿ”*. Screens, spoken replies and even the digits switch language.
 
 **6. Getting paid (1.5 min).** This is where the money is.
-- On **Khata**, show **Remind today**: Abdul Karim, ₹1,250, owed for 34 days. One tap sends a polite WhatsApp reminder.
+- On **Khata**, show **Remind today**: Abdul Karim, ₹1,250, owed for 34 days.
+- Say **“sabko yaad dilao”**: *“3 customers to remind. 1 of 3: Abdul Karim…”*. Tap **Send on WhatsApp**: WhatsApp opens with a polite reminder in the shopkeeper's language. Come back and the next customer is ready. Tap **Stop** after one or two. The ones reminded drop off the list for two days, so nobody is nagged twice.
 - Open **Customers**: the bar shows how much money is more than 30 days old.
 - Open **Abdul Karim** → **Collect by UPI**. A judge can scan the QR with any UPI app and see the exact amount filled in. Change the amount to show a part payment. Tap **Payment received**: it's recorded.
 
@@ -51,6 +52,7 @@ Tap **Hands-free** again to stop.
 
 - **How accurate is the voice?** It uses Chrome's speech recognition. The transcript is always shown, and nothing saves without a YES, so a mistake is visible and costs one “no”.
 - **Why no AI model?** Parsing is rule-based on purpose. It is free, instant, predictable and private, and it understands four scripts and mixed speech. An AI fallback for messy sentences is a possible next step.
+- **Can reminders go out automatically, with no tap?** Not from a phone app alone: WhatsApp and SMS always need the user to press send. Fully automatic reminders are the paid next step: a small server with the WhatsApp Business API (Meta-approved message templates) or a DLT-registered SMS sender, with customer consent.
 - **Does UPI payment update the book automatically?** Not yet. The shopkeeper confirms with one tap after checking their UPI app. Automatic confirmation needs a payment gateway or bank partnership, which is the next step.
 - **How can a statement work without a server?** The statement is compressed into the link, after the `#`, and browsers never send that part to a server. The customer's phone decodes it. It is a snapshot, so a new QR shows the latest balance.
 - **What if the phone is lost?** Today: the backup file. Next step: optional cloud sync with a login.

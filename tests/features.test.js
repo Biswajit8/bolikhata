@@ -87,3 +87,47 @@ test('hands-free still needs a tap for a large amount', async () => {
   await flow.answer(true);
   assert.equal(ledger.balance('mita-ghosh'), 2560);
 });
+
+test('"Abdul ko yaad dilao" readies one reminder; Send records it', async () => {
+  const { say, flow, ledger } = setup();
+  await say('Abdul ko yaad dilao');
+  assert.equal(flow.state.prompt.step, 'remind');
+  assert.equal(flow.state.reply, 'Abdul Karim owes 1250 rupees. Tap Send to remind them on WhatsApp.');
+  await flow.reminderSent();
+  assert.equal(flow.state.reply, 'Reminder for Abdul Karim is ready in WhatsApp.');
+  assert.ok(!ledger.toRemind().some((c) => c.id === 'abdul-karim'), 'not suggested again for two days');
+  await say('Sunita ko yaad dilao');
+  assert.equal(flow.state.reply, 'Sunita Sharma owes nothing.');
+  await say('remind Ramesh');
+  assert.equal(flow.state.reply, 'Ramesh Das or Ramesh Roy?');
+  await say('Roy');
+  assert.equal(flow.state.prompt.step, 'remind');
+  await say('no');
+  assert.equal(flow.state.reply, 'Reminder not sent.');
+});
+
+test('"sabko yaad dilao" steps through everyone due; skip and stop work', async () => {
+  const { say, flow, ledger, tick } = setup();
+  await say('sabko yaad dilao');
+  assert.equal(flow.state.reply, '3 customers to remind. 1 of 3: Abdul Karim, 1250 rupees. Tap Send.');
+  await flow.reminderSent();
+  assert.equal(flow.state.reply, '2 of 3: Ramesh Das, 340 rupees. Tap Send.');
+  await flow.skipReminder();
+  await flow.reminderSent();
+  assert.equal(flow.state.reply, 'Done. 2 reminders sent.');
+  assert.deepEqual(ledger.toRemind().map((c) => c.id), ['ramesh-das'], 'the skipped one is still due');
+  tick(3 * DAY_MS);
+  await say('सबको याद दिलाओ');
+  assert.equal(flow.state.prompt.draft.queue.length, 4, 'three days on: the reminded are due again, and Mita has now owed for over a week');
+  await say('nahi');
+  assert.equal(flow.state.reply, 'Stopped. 0 reminders sent.');
+  await say('Gopal ko yaad dilao');
+  assert.equal(flow.state.reply, 'Customer not found.', 'an unknown name is not "everyone"');
+});
+
+test('hands-free never sends a reminder without a tap', async () => {
+  const { flow } = setup({ heard: ['sabko yaad dilao', 'yes', 'yes'] });
+  await flow.setHandsFree(true);
+  assert.equal(flow.state.prompt.step, 'remindAll');
+  assert.equal(flow.state.prompt.draft.sent, 0);
+});

@@ -1,5 +1,5 @@
 // Turns one spoken or typed sentence into a structured command. No AI model, no network.
-import { BALANCE, CREDIT, PAYMENT, SUMMARY, UNITS, UNIT_GROUPS, CURRENCY, FILLERS, YES, NO, POLITE } from './lexicon.js';
+import { BALANCE, CREDIT, PAYMENT, SUMMARY, REMIND, ALL, UNITS, UNIT_GROUPS, CURRENCY, FILLERS, YES, NO, POLITE } from './lexicon.js';
 
 export const MAX_AMOUNT = 100000;
 
@@ -24,7 +24,7 @@ export const tokenize = (text) => normalize(text).split(/\s+/).filter(Boolean);
 const isNumber = (token) => /^\d+(\.\d+)?$/.test(token);
 
 const isReserved = (t) =>
-  isNumber(t) || [BALANCE, CREDIT, PAYMENT, SUMMARY, UNITS, CURRENCY, FILLERS, YES, NO].some((s) => s.has(t));
+  isNumber(t) || [BALANCE, CREDIT, PAYMENT, SUMMARY, REMIND, ALL, UNITS, CURRENCY, FILLERS, YES, NO].some((s) => s.has(t));
 
 export function editDistance(a, b) {
   const x = [...a];
@@ -44,6 +44,8 @@ export function editDistance(a, b) {
 
 export function findIntent(tokens) {
   const has = (set) => tokens.some((t) => set.has(t));
+  // "Remind Abdul about his baaki" is a reminder, not a credit.
+  if (has(REMIND)) return 'remind';
   if (has(BALANCE)) return 'balance';
   if (has(CREDIT) && has(PAYMENT)) return 'both';
   if (has(CREDIT)) return 'credit';
@@ -137,10 +139,10 @@ export function parseCommand(text, customers) {
   const found = findIntent(tokens);
   const intent = found === 'summary' && ids.length ? 'balance' : found;
   const { amount, index } = singleAmount(tokens);
-  const keyword = (t) => [BALANCE, CREDIT, PAYMENT, SUMMARY, CURRENCY, FILLERS].some((s) => s.has(t));
+  const keyword = (t) => [BALANCE, CREDIT, PAYMENT, SUMMARY, REMIND, ALL, CURRENCY, FILLERS].some((s) => s.has(t));
   const item = tokens.filter((t, i) => !used.has(i) && i !== index && !keyword(t)).join(' ');
   const guess = leadingName(tokens).map((i) => tokens[i]).join(' ');
-  return { intent, matches: ids, amount, item, guess };
+  return { intent, matches: ids, amount, item, guess, all: tokens.some((t) => ALL.has(t)) };
 }
 
 // Answer to "Save?". A yes counts only if nothing else was said, so background talk cannot save.

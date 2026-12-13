@@ -1,4 +1,9 @@
-// Links that leave the phone: UPI payment requests and customer statements.
+// Links that leave the phone: messages, UPI payment requests and customer statements.
+
+// Open WhatsApp or the SMS app with the message filled in. Nothing is sent until the
+// shopkeeper presses send there. Without a number, the app asks who to send it to.
+export const whatsappLink = (phone, text) => `https://wa.me/${phone ? `91${phone}` : ''}?text=${encodeURIComponent(text)}`;
+export const smsLink = (phone, text) => `sms:${phone ? `+91${phone}` : ''}?body=${encodeURIComponent(text)}`;
 
 // name@bank, as UPI apps accept it.
 export const isUpiId = (id) => /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,63}$/.test(String(id ?? ''));

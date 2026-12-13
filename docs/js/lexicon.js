@@ -13,6 +13,12 @@ export const PAYMENT = words(`paid payment jama diye dilo জমা দিল �
 export const SUMMARY = words(`hisaab hisab hishab summary report today aaj aajker হিসাব হিসেব আজকের
   हिसाब हिसाब-किताब आज ಲೆಕ್ಕ ಇಂದಿನ`);
 
+// "Remind Abdul" / "remind everyone": open reminders to send on WhatsApp.
+export const REMIND = words(`remind reminder yaad yad tagada tagaada takaza তাগাদা রিমাইন্ড
+  याद तगादा तक़ाज़ा रिमाइंड ನೆನಪಿಸು ನೆನಪಿಸಿ ನೆನಪು ರಿಮೈಂಡ್`);
+export const ALL = words(`all everyone everybody sab sabko sabhi sabke sobai sobaike সবাই সবাইকে সবার সবাইয়ের
+  सब सबको सभी सबके ಎಲ್ಲರಿಗೂ ಎಲ್ಲರಿಗೆ ಎಲ್ಲರೂ`);
+
 // A number directly before one of these is a quantity, not money.
 export const UNITS = words(`kilo kilos kg g gm gram grams litre litres liter liters l ml
   packet packets piece pieces pc pcs dozen केजी কেজি কিলো গ্রাম লিটার প্যাকেট পিস টা টি ডজন
@@ -34,7 +40,8 @@ export const CURRENCY = words('rupee rupees rs inr taka takar টাকা ট�
 
 // Joining words that carry no meaning for the ledger.
 export const FILLERS = words(`ko ka ke ki ne se er hai hain ache the of for to has is
-  please ji কে এর হয় আছে को का के की ने से है हैं avaru avara avarige ಅವರು ಅವರ ಅವರಿಗೆ ಇದೆ`);
+  please ji কে এর হয় আছে को का के की ने से है हैं avaru avara avarige ಅವರು ಅವರ ಅವರಿಗೆ ಇದೆ
+  dilao dila dao do dena bhejo pathao দাও দিন পাঠাও দিয়ে दिलाओ दिला दो भेजो ಮಾಡಿ ಕಳಿಸಿ`);
 
 export const YES = words('yes haan han ha hyan hya হ্যাঁ হ্যা হাঁ ইয়েস हाँ हां हा यस houdu haudu ಹೌದು ಹೂಂ ಹೂ');
 export const NO = words('no na nah nahi nahin nope না নাহ নো नहीं नही ना नो illa beda ಇಲ್ಲ ಬೇಡ');

@@ -235,3 +235,7 @@ dialog::backdrop { background: #0006; }
 .statement .topbar img { border-radius: 12px; }
 .statement .screen { padding-bottom: 32px; }
 .statement #stmt-pay { margin: 10px 0 16px; }
+
+/* Reminder prompt */
+#prompt > a.big { display: flex; margin-bottom: 4px; }
+.remind .section-head { align-items: center; }

@@ -7,6 +7,8 @@ export const DUPLICATE_WINDOW_MS = 60000;
 export const DAY_MS = 86400000;
 // A debt counts as due for a reminder once it is this old, or the customer is over their limit.
 export const REMIND_AFTER_DAYS = 7;
+// Someone reminded recently is left alone for this long.
+export const REMIND_AGAIN_DAYS = 2;
 export const BACKUP_FORMAT = 'bolikhata-backup';
 
 // Sample customers' opening balances are dated some days back, so debts have different ages.
@@ -31,8 +33,9 @@ export const splitSpellings = (raw) => (Array.isArray(raw) ? raw : String(raw ??
   .map((s) => String(s).trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 12);
 
 // since: when the opening balance was run up. limit: the most credit allowed (0 = no limit).
-function makeCustomer({ id, name, phone = '', opening = 0, spellings = [], since = 0, limit = 0 }) {
-  return { id, name, phone, opening, spellings, since, limit, ...aliasesFor(name, spellings) };
+// remindedAt: when a reminder was last sent (0 = never).
+function makeCustomer({ id, name, phone = '', opening = 0, spellings = [], since = 0, limit = 0, remindedAt = 0 }) {
+  return { id, name, phone, opening, spellings, since, limit, remindedAt, ...aliasesFor(name, spellings) };
 }
 
 const isWhole = (n) => Number.isInteger(n) && n >= 0;
@@ -51,6 +54,7 @@ export function sanitize(raw, now = Date.now()) {
     customers.push(makeCustomer({
       id: c.id, name, phone: cleanPhone(c.phone) || '', opening: isWhole(c.opening) ? c.opening : 0, spellings,
       since: Number.isFinite(c.since) ? c.since : null, limit: isWhole(c.limit) ? c.limit : 0,
+      remindedAt: Number.isFinite(c.remindedAt) ? c.remindedAt : 0,
     }));
   }
   const known = new Set(customers.map((c) => c.id));
@@ -150,15 +154,26 @@ export function createLedger(storage, now = () => Date.now()) {
         const days = pieces.length ? Math.floor((today - pieces[0].at) / DAY_MS) : 0;
         const lastPaid = data.entries.findLast((e) => e.customerId === c.id && e.type === 'payment')?.at ?? null;
         const overLimit = c.limit > 0 && due > c.limit;
-        return { id: c.id, due, days, lastPaid, overLimit, score: due * (1 + days / 15) * (overLimit ? 1.5 : 1) };
+        const recentlyReminded = today - c.remindedAt < REMIND_AGAIN_DAYS * DAY_MS;
+        return { id: c.id, due, days, lastPaid, overLimit, recentlyReminded, score: due * (1 + days / 15) * (overLimit ? 1.5 : 1) };
       })
         .filter((c) => c.due > 0)
         .sort((a, b) => b.score - a.score);
     },
 
-    // Who to remind today: owed for at least a week, or over their credit limit.
+    // Who to remind today: owed for at least a week, or over their credit limit,
+    // and not already reminded in the last two days.
     toRemind(count = 5) {
-      return this.collections().filter((c) => c.days >= REMIND_AFTER_DAYS || c.overLimit).slice(0, count);
+      return this.collections()
+        .filter((c) => (c.days >= REMIND_AFTER_DAYS || c.overLimit) && !c.recentlyReminded)
+        .slice(0, count);
+    },
+
+    markReminded(id) {
+      const person = customer(id);
+      if (!person) return;
+      person.remindedAt = now();
+      persist();
     },
 
     // Money owed across the shop, by how old it is.
@@ -240,7 +255,7 @@ export function createLedger(storage, now = () => Date.now()) {
       if (index < 0 || !name) return null;
       const old = data.customers[index];
       const updated = makeCustomer({
-        id, name, opening: old.opening, since: old.since,
+        id, name, opening: old.opening, since: old.since, remindedAt: old.remindedAt,
         limit: fields.limit === undefined ? old.limit : (isWhole(fields.limit) ? fields.limit : 0),
         phone: fields.phone === undefined ? old.phone : cleanPhone(fields.phone) || '',
         spellings: fields.spellings === undefined ? old.spellings : splitSpellings(fields.spellings),

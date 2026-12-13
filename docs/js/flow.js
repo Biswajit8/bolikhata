@@ -10,7 +10,8 @@ export const LIMITS = {
 
 // Questions that must be answered by a tap, even in hands-free mode: a large amount (a
 // misheard number must not slip through) and picking or typing a customer's name.
-const TAP_ONLY = ['large', 'unknown', 'newName'];
+// Sending a reminder is always a tap: it opens WhatsApp, which phones only allow from a tap.
+const TAP_ONLY = ['large', 'unknown', 'newName', 'remind', 'remindAll'];
 
 // Keys into i18n.js. Each reply is shown and spoken in the shopkeeper's chosen language.
 const MIC_PROBLEMS = {
@@ -132,6 +133,10 @@ export function createFlow({
       return ask('intent', draft, draft.both ? 'creditOrPayment' : 'intent', {},
         { listen: true, source: draft.source });
     }
+    // "Sabko yaad dilao", or "yaad dilao" with no name: everyone due today.
+    if (draft.type === 'remind' && !draft.customerId && !draft.matches.length && (draft.all || !draft.guess)) {
+      return remindAll();
+    }
     if (!draft.customerId) {
       if (draft.matches.length > 1) {
         const names = draft.matches.map(nameOf);
@@ -141,6 +146,7 @@ export function createFlow({
       draft.customerId = draft.matches[0];
     }
     state.failures = 0;
+    if (draft.type === 'remind') return remindOne(draft.customerId);
     const name = nameOf(draft.customerId);
     const due = ledger.balance(draft.customerId);
     if (draft.type === 'balance') {
@@ -209,7 +215,7 @@ export function createFlow({
     const draft = {
       type: parsed.intent === 'both' ? null : parsed.intent,
       both: parsed.intent === 'both',
-      matches: parsed.matches, amount: parsed.amount, item: parsed.item, guess: parsed.guess, source,
+      matches: parsed.matches, amount: parsed.amount, item: parsed.item, guess: parsed.guess, all: parsed.all, source,
     };
     if (parsed.intent === null) {
       if (parsed.matches.length === 1) draft.customerId = parsed.matches[0];
@@ -219,6 +225,54 @@ export function createFlow({
     closePrompt();
     if (parsed.intent === 'summary') return summary();
     return advance(draft);
+  }
+
+  // Reminders. The shopkeeper's tap on Send opens WhatsApp with the message ready;
+  // reminderSent() then records it and, for "everyone", moves on to the next customer.
+  function remindOne(customerId) {
+    state.customerId = customerId;
+    const due = ledger.balance(customerId);
+    if (due <= 0) {
+      closePrompt();
+      state.status = 'Ready';
+      return say('nothingDue', { name: nameOf(customerId) });
+    }
+    return ask('remind', { customerId }, 'remindOne', { name: nameOf(customerId), due });
+  }
+
+  function remindAll() {
+    const queue = ledger.toRemind(20).map((c) => c.id);
+    if (!queue.length) {
+      closePrompt();
+      state.status = 'Ready';
+      return say('nobodyToRemind');
+    }
+    return nextReminder({ queue, index: 0, sent: 0 });
+  }
+
+  function nextReminder(draft) {
+    if (draft.index >= draft.queue.length) {
+      closePrompt();
+      state.status = 'Ready';
+      return say('remindDone', { count: draft.sent });
+    }
+    const id = draft.queue[draft.index];
+    state.customerId = id;
+    const next = {
+      key: 'remindNext',
+      params: { index: draft.index + 1, count: draft.queue.length, name: nameOf(id), due: ledger.balance(id) },
+    };
+    return draft.index === 0 && !draft.sent
+      ? ask('remindAll', draft, 'remindFirst', { count: draft.queue.length, next })
+      : ask('remindAll', draft, 'remindNext', next.params);
+  }
+
+  function stopReminders() {
+    const sent = state.prompt?.draft.sent ?? 0;
+    interrupt();
+    closePrompt();
+    state.status = 'Ready';
+    return say('remindStopped', { count: sent });
   }
 
   // "Aaj ka hisaab": today's credit and collections, the total due, and who to ask first.
@@ -332,6 +386,10 @@ export function createFlow({
     const { draft } = state.prompt;
     if (YES_NO_STEPS.includes(step)) return answerYesNo(text);
     if (step === 'large') return parseReply(text).answer === 'no' ? cancel() : say('large');
+    if (step === 'remind' || step === 'remindAll') {
+      if (parseReply(text).answer === 'no') return step === 'remind' ? cancel('remindCancelled') : stopReminders();
+      return say('tapSend');
+    }
     if (step === 'intent') {
       const type = findIntent(tokenize(text));
       return type && type !== 'both' ? chooseType(type) : fail('intent', draft, 'intent');
@@ -412,6 +470,39 @@ export function createFlow({
       if (!isOnline()) return openManual('mic.offline');
       voice.beep();
       return say('handsFreeOn');
+    },
+
+    remindAll() {
+      interrupt();
+      closePrompt();
+      state.screen = 'home';
+      return remindAll();
+    },
+
+    // Called when Send was tapped and WhatsApp (or SMS) opened with the reminder.
+    reminderSent() {
+      const step = state.prompt?.step;
+      if (step !== 'remind' && step !== 'remindAll') return undefined;
+      const { draft } = state.prompt;
+      const id = step === 'remind' ? draft.customerId : draft.queue[draft.index];
+      ledger.markReminded(id);
+      interrupt();
+      if (step === 'remindAll') return nextReminder({ ...draft, index: draft.index + 1, sent: draft.sent + 1 });
+      closePrompt();
+      state.status = 'Ready';
+      return say('reminderOpened', { name: nameOf(id) });
+    },
+
+    skipReminder() {
+      if (state.prompt?.step !== 'remindAll') return undefined;
+      interrupt();
+      const { draft } = state.prompt;
+      return nextReminder({ ...draft, index: draft.index + 1 });
+    },
+
+    stopReminders() {
+      if (state.prompt?.step !== 'remindAll') return undefined;
+      return stopReminders();
     },
 
     summary() {

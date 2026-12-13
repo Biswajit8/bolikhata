@@ -1,5 +1,6 @@
 // Draws the screens from the flow's state. All text is set with textContent, never as HTML.
 import { t, rupees as money, amount as count, locale } from './i18n.js';
+import { whatsappLink, smsLink } from './share.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -13,10 +14,6 @@ const button = (label, onclick, className = '') => el('button', { type: 'button'
 
 const initial = (name) => [...name.trim()][0]?.toUpperCase() ?? '?';
 
-// Links that open WhatsApp or the SMS app with the message filled in. Nothing is sent
-// until the shopkeeper presses send there. Without a number, the app asks who to send to.
-export const whatsappLink = (phone, text) => `https://wa.me/${phone ? `91${phone}` : ''}?text=${encodeURIComponent(text)}`;
-export const smsLink = (phone, text) => `sms:${phone ? `+91${phone}` : ''}?body=${encodeURIComponent(text)}`;
 
 const TAB_OF = { home: 'home', manual: 'home', customers: 'customers', customer: 'customers', customerForm: 'customers', more: 'more' };
 
@@ -76,6 +73,22 @@ export function createView({ ledger, getFlow, getShop, onDeleteEntry }) {
       return [row(...types.map((type) => button(tr(`intent.${type}`), () => flow.chooseType(type), 'primary'))), cancel];
     }
     if (step === 'who') return [row(...draft.matches.map((id) => pick(id))), cancel];
+    if (step === 'remind' || step === 'remindAll') {
+      const person = ledger.customer(step === 'remind' ? draft.customerId : draft.queue[draft.index]);
+      const message = reminderText(person);
+      // The tap opens WhatsApp; the app records it a moment later, so the link is not
+      // replaced while the browser is still following it.
+      const sent = () => setTimeout(() => flow.reminderSent(), 300);
+      const send = el('a', {
+        className: 'button primary big', textContent: tr('send'), target: '_blank', rel: 'noopener',
+        href: whatsappLink(person.phone, message), onclick: sent,
+      });
+      const sms = el('a', { className: 'button', textContent: tr('sms'), href: smsLink(person.phone, message), onclick: sent });
+      const rest = step === 'remind'
+        ? [sms, cancel]
+        : [sms, button(tr('skip'), () => flow.skipReminder()), button(tr('stop'), () => flow.stopReminders())];
+      return [send, row(...rest)];
+    }
     if (step === 'amount') {
       // Last time's price for the same goods, one tap away.
       const suggestion = draft.suggested
@@ -133,6 +146,7 @@ export function createView({ ledger, getFlow, getShop, onDeleteEntry }) {
     );
     const send = el('a', {
       className: 'button', href: whatsappLink(person.phone, reminderText(person)), target: '_blank', rel: 'noopener', textContent: tr('whatsapp'),
+      onclick: () => setTimeout(() => { ledger.markReminded(info.id); render(flow.state); }, 300),
     });
     return el('li', { className: 'remind-row' }, row, send);
   }

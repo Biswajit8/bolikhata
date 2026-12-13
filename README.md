@@ -13,6 +13,7 @@ The shopkeeper taps the mic and says *“Ramesh Das rice 2 kilo 120 udhaar”*. 
 - **Hands-free mode.** The mic reopens after every reply, so a shopkeeper serving a queue never touches the phone. A large amount still needs a tap, and the mic pauses after a quiet minute.
 - **Spoken day summary.** Say *“aaj ka hisaab”* / *“আজকের হিসাব”* / *“ಇಂದಿನ ಲೆಕ್ಕ”* to hear today's credit, today's collections, the total due and who to remind first. With a name (*“Ramesh ka hisaab”*), it gives that customer's balance instead.
 - **Smart collections.** *Remind today* ranks customers by how much they owe and for how long; payments clear the oldest debt first. Customers shows money owed by age (up to 15 days, 16–30, over 30). Per-customer credit limits are read out before a sale that would cross them.
+- **Voice reminders.** Say *“Abdul ko yaad dilao”* / *“আব্দুলকে তাগাদা দাও”* / *“remind Abdul”* for one customer, or *“sabko yaad dilao”* / *“ಎಲ್ಲರಿಗೂ ನೆನಪಿಸಿ”* to step through everyone due. Each reminder opens WhatsApp ready to send, with Skip and Stop. Customers reminded in the last two days are left alone.
 - **Price memory.** After *“rice 2 kilo 120”*, a later *“rice 3 kilo udhaar”* is offered at ₹180, and one tap or a “yes” accepts it.
 - **Collect by UPI.** Shows a QR code for the exact amount due (or part of it). The customer scans it with GPay, PhonePe, Paytm or BHIM; the shopkeeper taps *Payment received* once the money arrives.
 - **Customer statement by QR.** The customer scans a code and sees their own khata on their phone, in any of the four languages, with a button to pay the balance by UPI. The statement travels inside the link (after `#`, which is never sent to any server), so nothing is uploaded.
@@ -56,6 +57,7 @@ Use **More → Demo tools** to run these without speaking, or say them:
 | `Gopal Sen 80 udhaar` | Offers to add Gopal Sen as a new customer |
 | `Mita 2500 udhaar`, then YES | Asks for a second tap for a large amount |
 | `aaj ka hisaab` | Speaks today's summary and who to remind first |
+| `sabko yaad dilao` | Steps through everyone due, a WhatsApp reminder for each |
 | `Ramesh Das 200 udhaar` | Warns that the ₹500 credit limit will be crossed |
 | `Sunita rice 3 kilo udhaar` (after the first row) | Offers ₹180, last time's rice price |
 
@@ -87,6 +89,7 @@ npm test   # Node 22+, no install needed
 - Voice recognition uses Chrome's online speech service, which needs internet and sends the audio to Google. Typed entries work offline.
 - Spoken replies need a Bengali, Hindi or Kannada voice on the phone (Android: *Settings → Text-to-speech → Google → Install voice data*). Without one, the app speaks the English version.
 - Number words (*“one hundred twenty”*) are not read as amounts; the app asks for the amount on a keypad.
+- Reminders need one tap each on *Send*: phones only let a tap open WhatsApp, and WhatsApp never sends a message without the user pressing send. Fully automatic reminders would need a server and the paid WhatsApp Business API (or a DLT-registered SMS sender).
 - UPI collection does not confirm payment by itself: the shopkeeper checks their UPI app and taps *Payment received*. Some UPI apps limit how much can be paid from a personal (non-merchant) UPI ID by QR.
 - A statement QR shows the khata as it was when the code was made; it does not update afterwards.
 - Data lives in one browser on one phone. Use backups. There is no multi-device sync.

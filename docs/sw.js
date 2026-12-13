@@ -1,6 +1,6 @@
 // Keeps BoliKhata working without a network. Pages come from the network when it is
 // there (so updates arrive at once) and from this cache when it is not.
-const CACHE = 'bolikhata-v4';
+const CACHE = 'bolikhata-v5';
 const FILES = [
   './', 'index.html', 'statement.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/flow.js', 'js/i18n.js', 'js/ledger.js', 'js/lexicon.js', 'js/parser.js', 'js/speech.js', 'js/ui.js',

@@ -2,9 +2,9 @@
 import { createLedger, cleanName, cleanPhone } from './ledger.js';
 import { createFlow } from './flow.js';
 import { createVoice } from './speech.js';
-import { createView, confirmDialog, toast, whatsappLink } from './ui.js';
+import { createView, confirmDialog, toast } from './ui.js';
 import { qrSvg } from './qr.js';
-import { isUpiId, upiLink, encodeStatement } from './share.js';
+import { isUpiId, upiLink, encodeStatement, whatsappLink } from './share.js';
 import { t, LANGUAGES, amount } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -90,6 +90,14 @@ $('open-manual').onclick = () => flow.openManual();
 $('view-customer').onclick = () => flow.show('customer');
 $('hands-free').onclick = () => flow.setHandsFree(!flow.state.handsFree);
 $('today-summary').onclick = () => flow.summary();
+// A reminder sent from a customer's page counts too: they are not suggested again for two days.
+for (const id of ['remind-whatsapp', 'remind-sms']) {
+  $(id).addEventListener('click', () => setTimeout(() => { ledger.markReminded(flow.state.customerId); rerender(); }, 300));
+}
+$('remind-all').onclick = () => {
+  flow.remindAll();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
 
 $('manual-form').onsubmit = (event) => {
   event.preventDefault();
@@ -332,6 +340,7 @@ const DEMO_SENTENCES = [
   'Ramesh Das rice 2 kilo 120 udhaar', 'Ramesh 50 udhaar', 'Mita 100 jama', 'Sunita udhaar',
   'অবদুল কত', 'রমেশ দাস ১২০ টাকা বাকি', 'मीता ने ५० रुपये जमा', 'Abdul ka kitna baaki', 'ಅಬ್ದುಲ್ ಎಷ್ಟು ಬಾಕಿ', 'ರಮೇಶ್ ದಾಸ್ ಅಕ್ಕಿ ೨ ಕೆಜಿ ೧೨೦ ಉದ್ರಿ',
   'Mita 2500 udhaar', 'Gopal Sen 80 udhaar', 'aaj ka hisaab', 'Ramesh Das 200 udhaar', 'Sunita rice 3 kilo udhaar',
+  'Abdul ko yaad dilao', 'sabko yaad dilao', 'আব্দুলকে তাগাদা দাও', 'ಎಲ್ಲರಿಗೂ ನೆನಪಿಸಿ',
 ];
 const runSentence = (text) => {
   const confidence = $('test-noisy').checked ? 0.4 : 1;
