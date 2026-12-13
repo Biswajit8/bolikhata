@@ -18,10 +18,10 @@ test('phone numbers: 10 digits from 6 to 9, with or without +91', () => {
 
 test('a new customer with other spellings is found by voice in any script', () => {
   const ledger = createLedger(null);
-  const added = ledger.addCustomer({ name: 'gopal sen', phone: '9830012345', opening: 200, spellings: 'গোপাল সেন, गोपाल सेन' });
+  const added = ledger.addCustomer({ name: 'gopal sen', phone: '9830012345', opening: 200, spellings: 'गोपाल सेन' });
   assert.equal(added.name, 'Gopal Sen');
   assert.equal(ledger.balance(added.id), 200);
-  assert.deepEqual(parseCommand('গোপাল ৫০ বাকি', ledger.customers()).matches, [added.id]);
+  assert.deepEqual(parseCommand('गोपाल ५० उधार', ledger.customers()).matches, [added.id]);
   assert.deepEqual(parseCommand('गोपाल सेन कितना', ledger.customers()).matches, [added.id]);
   assert.equal(ledger.addCustomer('Gopal Sen'), added, 'same name is not added twice');
 });
@@ -68,7 +68,7 @@ test('data saved by the first version still loads, with its spellings', () => {
     nextId: 4,
   };
   const data = sanitize(old);
-  assert.ok(data.customers[0].first.includes('অবদুল'), 'sample customer gets its spellings back');
+  assert.ok(data.customers[0].first.includes('अब्दुल'), 'sample customer gets its spellings back');
   assert.equal(data.nextId, 4);
   const ledger = createLedger({ getItem: () => JSON.stringify(old), setItem() {} });
   assert.equal(ledger.balance('customer-3'), 80);

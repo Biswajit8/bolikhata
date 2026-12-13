@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="bn">
+<html lang="hi">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="theme-color" content="#0b6b3a">
-  <meta name="description" content="BoliKhata: a voice-first credit book for neighbourhood shops, in Bengali, Hindi, Kannada and English.">
+  <meta name="description" content="BoliKhata: a voice-first credit book for neighbourhood shops, in Hindi and English.">
   <title>BoliKhata · voice credit book</title>
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -22,9 +22,7 @@
     <h1 data-i18n="welcomeTitle"></h1>
     <p data-i18n="welcomeBody"></p>
     <div class="languages" role="group" aria-label="Language">
-      <button type="button" data-lang="bn-IN">বাংলা</button>
       <button type="button" data-lang="hi-IN">हिन्दी</button>
-      <button type="button" data-lang="kn-IN">ಕನ್ನಡ</button>
       <button type="button" data-lang="en-IN">English</button>
     </div>
     <label class="field"><span data-i18n="shopName"></span>
@@ -56,22 +54,18 @@
     </div>
 
     <div class="languages" role="group" aria-label="Language">
-      <button type="button" data-lang="bn-IN">বাংলা</button>
       <button type="button" data-lang="hi-IN">हिन्दी</button>
-      <button type="button" data-lang="kn-IN">ಕನ್ನಡ</button>
       <button type="button" data-lang="en-IN">English</button>
     </div>
 
-    <button type="button" id="mic">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg>
-      <span id="mic-label"></span>
-    </button>
+    <form id="command-form" class="inline-form command">
+      <input id="command" autocomplete="off" enterkeyhint="send" data-i18n-placeholder="commandPlaceholder" data-i18n-aria="commandPlaceholder">
+      <button class="primary" data-i18n="go"></button>
+    </form>
+    <p class="muted command-hint" data-i18n="wisprHint"></p>
     <p id="status" role="status"></p>
     <p id="transcript" aria-live="polite"></p>
     <div class="row tools">
-      <button type="button" id="hands-free" class="toggle" aria-pressed="false">
-        <span class="dot" aria-hidden="true"></span><span data-i18n="handsFree"></span>
-      </button>
       <button type="button" id="today-summary" data-i18n="todaySummary"></button>
     </div>
 
@@ -203,9 +197,7 @@
     <label class="field"><span data-i18n="shopName"></span><input id="shop-name" maxlength="40" autocomplete="organization"></label>
     <p class="label" data-i18n="language"></p>
     <div class="languages" role="group" aria-label="Language">
-      <button type="button" data-lang="bn-IN">বাংলা</button>
       <button type="button" data-lang="hi-IN">हिन्दी</button>
-      <button type="button" data-lang="kn-IN">ಕನ್ನಡ</button>
       <button type="button" data-lang="en-IN">English</button>
     </div>
     <label class="field"><span data-i18n="upiId"></span>
@@ -227,11 +219,6 @@
       <summary data-i18n="demo"></summary>
       <p class="muted" data-i18n="demoHint"></p>
       <div id="demo-chips" class="chips"></div>
-      <form id="test-form" class="inline-form">
-        <input id="test-input" autocomplete="off" data-i18n-placeholder="typeCommand" data-i18n-aria="typeCommand">
-        <button class="primary" data-i18n="run"></button>
-      </form>
-      <label class="check"><input type="checkbox" id="test-noisy"> <span data-i18n="noisy"></span></label>
       <div class="stack">
         <button type="button" id="load-samples" data-i18n="loadSamples"></button>
         <button type="button" id="erase-all" class="danger" data-i18n="eraseAll"></button>

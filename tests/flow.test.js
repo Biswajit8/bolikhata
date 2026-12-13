@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createFlow } from '../docs/js/flow.js';
 import { createLedger } from '../docs/js/ledger.js';
 
-function setup({ voice = {}, online = true } = {}) {
+function setup({ voice = {} } = {}) {
   let clock = 0;
   let queue = [];
   let ids = 0;
@@ -23,9 +23,9 @@ function setup({ voice = {}, online = true } = {}) {
     clock = end;
   };
   const ledger = createLedger(null, () => clock);
-  const fake = { supported: true, speak: async () => {}, stop() {}, beep() {}, listen: async () => ({ text: '', confidence: 0 }), ...voice };
-  const flow = createFlow({ ledger, voice: fake, timers, isOnline: () => online });
-  const say = (text, options) => flow.handleText(text, options);
+  const fake = { speak: async () => {}, stop() {}, ...voice };
+  const flow = createFlow({ ledger, voice: fake, timers });
+  const say = (text) => flow.handleText(text);
   return { flow, ledger, advance, say };
 }
 
@@ -46,7 +46,7 @@ test('acceptance 2 to 5', async () => {
   assert.equal(flow.state.reply, 'Only 60 rupees due.');
   await say('Sunita udhaar');
   assert.equal(flow.state.reply, 'How much?');
-  await say('অবদুল কত');
+  await say('अब्दुल कितना');
   assert.equal(flow.state.reply, 'Abdul Karim owes 1250 rupees.');
 });
 
@@ -115,19 +115,10 @@ test('undo works for 10 seconds', async () => {
 
 test('two failures in a row open the form', async () => {
   const { say, flow } = setup();
-  await say('Mita 20 udhaar', { confidence: 0.3 });
+  await say('hmm');
   assert.equal(flow.state.screen, 'home');
   await say('hello there');
   assert.equal(flow.state.screen, 'manual');
-});
-
-test('microphone denied and offline open the form', async () => {
-  const denied = setup({ voice: { listen: async () => { throw Object.assign(new Error(), { code: 'not-allowed' }); } } });
-  await denied.flow.tapMic();
-  assert.equal(denied.flow.state.screen, 'manual');
-  const offline = setup({ online: false });
-  await offline.flow.tapMic();
-  assert.match(offline.flow.state.reply, /internet/);
 });
 
 test('new customer is created only after confirmation', async () => {
@@ -150,39 +141,11 @@ test('undo refuses to leave a negative balance', async () => {
   assert.equal(ledger.remove(credit.id), false);
 });
 
-test('a lower guess is used for a new command when the top guess is not understood', async () => {
-  const heard = { text: 'अब्दुल का', confidence: 0, alternatives: ['अब्दुल का', 'अब्दुल का कितना बाकी'] };
-  const { flow } = setup({ voice: { listen: async () => heard } });
-  await flow.tapMic();
-  assert.equal(flow.state.reply, 'Abdul Karim owes 1250 rupees.');
-});
-
-test('lower guesses can never answer YES', async () => {
-  const heard = { text: 'bus', confidence: 0, alternatives: ['bus', 'yes'] };
-  const { flow, say, ledger } = setup({ voice: { listen: async () => heard } });
-  await say('Mita 20 udhaar');
-  await flow.tapMic();
-  assert.equal(ledger.balance('mita-ghosh'), 60);
-});
-
-test('tap to stop keeps the words already heard', async () => {
-  let done;
-  const voice = {
-    listen: () => new Promise((resolve) => { done = resolve; }),
-    finish: () => done({ text: 'Abdul kitna', confidence: 0 }),
-  };
-  const { flow } = setup({ voice });
-  const listening = flow.tapMic();
-  flow.tapMic();
-  await listening;
-  assert.equal(flow.state.reply, 'Abdul Karim owes 1250 rupees.');
-});
-
-test('Hindi and Bengali spellings of English keywords', async () => {
+test('Hindi spellings of English keywords', async () => {
   const { say, flow } = setup();
   await say('मीता 20 क्रेडिट');
   assert.equal(flow.state.reply, 'Mita Ghosh, 20 rupees credit. Save?');
-  await say('রমেশ দাশ কতো');
+  await say('रमेश दास बैलेंस');
   assert.equal(flow.state.reply, 'Ramesh Das owes 340 rupees.');
 });
 

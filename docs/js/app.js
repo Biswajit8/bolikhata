@@ -22,7 +22,7 @@ function safeStorage() {
 const storage = safeStorage();
 
 function loadSettings() {
-  const defaults = { shopName: '', language: 'bn-IN', onboarded: false, upiId: '' };
+  const defaults = { shopName: '', language: 'hi-IN', onboarded: false, upiId: '' };
   try {
     const saved = JSON.parse(storage?.getItem(SETTINGS_KEY));
     if (saved && typeof saved === 'object') return { ...defaults, ...saved };
@@ -39,7 +39,7 @@ function loadSettings() {
 }
 
 const settings = loadSettings();
-if (!LANGUAGES[settings.language]) settings.language = 'bn-IN';
+if (!LANGUAGES[settings.language]) settings.language = 'hi-IN';
 const saveSettings = () => {
   try {
     storage?.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -56,7 +56,7 @@ const view = createView({ ledger, getFlow: () => flow, getShop: () => settings.s
 const render = (state) => view.render(state);
 const tr = (key, params) => t(flow.state.language, key, params);
 flow = createFlow({
-  ledger, voice, onChange: render, isOnline: () => navigator.onLine, translate: t, shopName: shop,
+  ledger, voice, onChange: render, translate: t, shopName: shop,
 });
 flow.state.language = settings.language;
 if (!settings.onboarded) flow.state.screen = 'welcome';
@@ -84,11 +84,16 @@ document.querySelectorAll('[data-lang]').forEach((b) => {
 });
 
 // Khata
-$('mic').onclick = () => flow.tapMic();
+// Wispr Flow types the dictated command into this box; Enter or the button sends it.
+$('command-form').onsubmit = (event) => {
+  event.preventDefault();
+  const input = $('command');
+  if (input.value.trim()) flow.handleText(input.value);
+  input.value = '';
+};
 $('undo').onclick = () => flow.undo();
 $('open-manual').onclick = () => flow.openManual();
 $('view-customer').onclick = () => flow.show('customer');
-$('hands-free').onclick = () => flow.setHandsFree(!flow.state.handsFree);
 $('today-summary').onclick = () => flow.summary();
 // A reminder sent from a customer's page counts too: they are not suggested again for two days.
 for (const id of ['remind-whatsapp', 'remind-sms']) {
@@ -360,28 +365,21 @@ $('restore-file').onchange = async (event) => {
   flow.show('home', null);
 };
 
-// Sentences for showing the product without speaking. Each runs as if it had been heard,
+// Sentences for showing the product without dictating. Each runs as if it had been dictated,
 // then the Khata screen shows the question; answer it there with the buttons.
 const DEMO_SENTENCES = [
   'Ramesh Das rice 2 kilo 120 udhaar', 'Ramesh 50 udhaar', 'Mita 100 jama', 'Sunita udhaar',
-  'অবদুল কত', 'রমেশ দাস ১২০ টাকা বাকি', 'मीता ने ५० रुपये जमा', 'Abdul ka kitna baaki', 'ಅಬ್ದುಲ್ ಎಷ್ಟು ಬಾಕಿ', 'ರಮೇಶ್ ದಾಸ್ ಅಕ್ಕಿ ೨ ಕೆಜಿ ೧೨೦ ಉದ್ರಿ',
+  'अब्दुल का कितना बाकी', 'रमेश दास १२० रुपये उधार', 'मीता ने ५० रुपये जमा', 'Abdul ka kitna baaki',
   'Mita 2500 udhaar', 'Gopal Sen 80 udhaar', 'aaj ka hisaab', 'Ramesh Das 200 udhaar', 'Sunita rice 3 kilo udhaar',
-  'Abdul ko yaad dilao', 'sabko yaad dilao', 'আব্দুলকে তাগাদা দাও', 'ಎಲ್ಲರಿಗೂ ನೆನಪಿಸಿ',
+  'Abdul ko yaad dilao', 'sabko yaad dilao', 'अब्दुल को याद दिलाओ', 'remind everyone',
 ];
 const runSentence = (text) => {
-  const confidence = $('test-noisy').checked ? 0.4 : 1;
-  flow.handleText(text, { confidence, source: 'test' });
+  flow.handleText(text);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 $('demo-chips').replaceChildren(...DEMO_SENTENCES.map((text) => Object.assign(document.createElement('button'), {
   type: 'button', textContent: text, onclick: () => runSentence(text),
 })));
-$('test-form').onsubmit = (event) => {
-  event.preventDefault();
-  const input = $('test-input');
-  if (input.value.trim()) runSentence(input.value);
-  input.value = '';
-};
 $('load-samples').onclick = async () => {
   if (await ask('loadSamplesQ', {}, 'loadSamples')) flow.reset(true);
 };
@@ -419,11 +417,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {
     // Without the service worker the app still works online.
   });
-}
-
-if (!voice.supported) {
-  $('notice').dataset.i18n = 'voiceNeedsChrome';
-  $('notice').hidden = false;
 }
 
 render(flow.state);

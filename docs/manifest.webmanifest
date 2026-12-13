@@ -1,7 +1,7 @@
 {
   "name": "BoliKhata · voice credit book",
   "short_name": "BoliKhata",
-  "description": "A voice-first credit book for neighbourhood shops, in Bengali, Hindi, Kannada and English.",
+  "description": "A voice-first credit book for neighbourhood shops, in Hindi and English.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
@@ -9,7 +9,7 @@
   "orientation": "portrait",
   "background_color": "#f4f6f3",
   "theme_color": "#0b6b3a",
-  "lang": "bn",
+  "lang": "hi",
   "categories": ["business", "finance", "productivity"],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },

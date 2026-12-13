@@ -3,23 +3,13 @@ import assert from 'node:assert/strict';
 import { createFlow } from '../docs/js/flow.js';
 import { createLedger, DAY_MS } from '../docs/js/ledger.js';
 
-function setup({ heard = [] } = {}) {
+function setup() {
   let clock = Date.UTC(2026, 11, 13, 6);
   const timers = { setTimeout: () => 0, clearTimeout() {} };
   const ledger = createLedger(null, () => clock);
-  const queue = [...heard];
-  let listens = 0;
-  const voice = {
-    supported: true, speak: async () => {}, stop() {}, beep() {}, finish() {},
-    listen: async () => {
-      listens += 1;
-      const text = queue.shift();
-      if (!text) throw Object.assign(new Error('no-speech'), { code: 'no-speech' });
-      return { text, confidence: 0 };
-    },
-  };
+  const voice = { speak: async () => {}, stop() {} };
   const flow = createFlow({ ledger, voice, timers });
-  return { flow, ledger, say: (text) => flow.handleText(text), listens: () => listens, tick: (ms) => { clock += ms; } };
+  return { flow, ledger, say: (text) => flow.handleText(text), tick: (ms) => { clock += ms; } };
 }
 
 test('"aaj ka hisaab" speaks the day and who to remind first; with a name it is a balance', async () => {
@@ -69,25 +59,6 @@ test('payments clear the oldest debt first; ages drive who to remind', () => {
   assert.deepEqual(ledger.ageing(), { recent: 100 + 340 + 60, month: 0, old: 90 });
 });
 
-test('hands-free: entries keep coming without a tap, then it pauses after a quiet minute', async () => {
-  const { flow, ledger, listens } = setup({ heard: ['Mita 20 udhaar', 'haan', 'Sunita 30 udhaar', 'yes'] });
-  await flow.setHandsFree(true);
-  assert.equal(ledger.balance('mita-ghosh'), 80);
-  assert.equal(ledger.balance('sunita-sharma'), 30);
-  assert.equal(flow.state.handsFree, false);
-  assert.equal(flow.state.reply, 'Hands-free off.');
-  assert.ok(listens() >= 14, 'kept listening through the quiet minute');
-});
-
-test('hands-free still needs a tap for a large amount', async () => {
-  const { flow, ledger } = setup({ heard: ['Mita 2500 udhaar', 'yes', 'yes'] });
-  await flow.setHandsFree(true);
-  assert.equal(flow.state.prompt.step, 'large');
-  assert.equal(ledger.balance('mita-ghosh'), 60);
-  await flow.answer(true);
-  assert.equal(ledger.balance('mita-ghosh'), 2560);
-});
-
 test('"Abdul ko yaad dilao" readies one reminder; Send records it', async () => {
   const { say, flow, ledger } = setup();
   await say('Abdul ko yaad dilao');
@@ -123,11 +94,4 @@ test('"sabko yaad dilao" steps through everyone due; skip and stop work', async 
   assert.equal(flow.state.reply, 'Stopped. 0 reminders sent.');
   await say('Gopal ko yaad dilao');
   assert.equal(flow.state.reply, 'Customer not found.', 'an unknown name is not "everyone"');
-});
-
-test('hands-free never sends a reminder without a tap', async () => {
-  const { flow } = setup({ heard: ['sabko yaad dilao', 'yes', 'yes'] });
-  await flow.setHandsFree(true);
-  assert.equal(flow.state.prompt.step, 'remindAll');
-  assert.equal(flow.state.prompt.draft.sent, 0);
 });

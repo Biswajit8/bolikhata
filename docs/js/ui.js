@@ -21,7 +21,7 @@ export function createView({ ledger, getFlow, getShop, onDeleteEntry }) {
   let shownPrompt = null;
   let shownManual = null;
   let shownLanguage = null;
-  let lang = 'bn-IN';
+  let lang = 'hi-IN';
   const tr = (key, params) => t(lang, key, params);
   const rupees = (n) => money(n, lang);
   const digits = (n) => count(n, lang);
@@ -158,11 +158,8 @@ export function createView({ ledger, getFlow, getShop, onDeleteEntry }) {
     $('credit-today').textContent = rupees(totals.creditToday);
     $('paid-today').textContent = rupees(totals.paidToday);
 
-    const listening = state.status === 'Listening';
     $('status').textContent = tr(`status.${state.status}`);
     $('status').dataset.status = state.status;
-    $('mic').classList.toggle('listening', listening);
-    $('mic-label').textContent = tr(listening ? 'tapToStop' : 'tapToSpeak');
     $('transcript').textContent = state.transcript ? `“${state.transcript}”` : '';
     $('reply-card').hidden = !state.reply;
     $('reply').textContent = state.reply;
@@ -185,7 +182,6 @@ export function createView({ ledger, getFlow, getShop, onDeleteEntry }) {
     }
     $('view-customer').hidden = !state.customerId || Boolean(state.prompt);
 
-    $('hands-free').setAttribute('aria-pressed', String(state.handsFree));
     const urgent = ledger.toRemind(3);
     $('remind-card').hidden = !urgent.length;
     $('remind-list').replaceChildren(...urgent.map((info) => remindRow(info, flow)));

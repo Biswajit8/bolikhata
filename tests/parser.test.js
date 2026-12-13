@@ -15,10 +15,10 @@ test('first name alone is ambiguous, surname settles it', () => {
   assert.equal(pickCandidate('Roy', people.slice(0, 2)), 'ramesh-roy');
 });
 
-test('Bengali and Hindi script, local digits', () => {
-  assert.deepEqual([parse('অবদুল কত').intent, parse('অবদুল কত').matches], ['balance', ['abdul-karim']]);
-  const bn = parse('রমেশ দাস ১২০ টাকা বাকি');
-  assert.deepEqual([bn.intent, bn.matches, bn.amount], ['credit', ['ramesh-das'], 120]);
+test('Hindi script and Hindi digits', () => {
+  assert.deepEqual([parse('अब्दुल कितना').intent, parse('अब्दुल कितना').matches], ['balance', ['abdul-karim']]);
+  const credit = parse('रमेश दास १२० रुपये उधार');
+  assert.deepEqual([credit.intent, credit.matches, credit.amount], ['credit', ['ramesh-das'], 120]);
   const hi = parse('मीता ने ५० रुपये जमा');
   assert.deepEqual([hi.intent, hi.matches, hi.amount], ['payment', ['mita-ghosh'], 50]);
 });
@@ -46,7 +46,7 @@ test('spelling variants match, grocery words do not become names', () => {
 
 test('only a plain yes saves', () => {
   assert.equal(parseReply('haan ji').answer, 'yes');
-  assert.equal(parseReply('হ্যাঁ').answer, 'yes');
+  assert.equal(parseReply('हाँ').answer, 'yes');
   assert.equal(parseReply('yes give me two soap').answer, 'unclear');
   assert.equal(parseReply('nahi').answer, 'no');
   assert.deepEqual(parseReply('No, 150'), { answer: 'no', amount: 150 });
