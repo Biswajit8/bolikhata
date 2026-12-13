@@ -19,17 +19,25 @@ The shopkeeper taps the command box and dictates *“Ramesh Das rice 2 kilo 120 
 - **Customers.** Search, sort by amount due, a page for each customer with their history by day, a phone number, and other spellings so voice finds the name in any script.
 - **Receipts and reminders** on WhatsApp or SMS, written in the shopkeeper's language. These open WhatsApp or the SMS app with the message filled in; the shopkeeper presses send.
 - **Installable phone app that works offline.** Only voice recognition needs the internet; typed entries always work.
-- **Your data stays on the phone.** It can be backed up to a file, restored, and exported to CSV for Excel. There is no server, no account and no tracking.
+- **Monthly report in Excel, made by Claude.** On **More → Monthly report**, pick a month. Claude builds a workbook with Anthropic's `xlsx` Agent Skill: a summary with the month's totals and a chart of who owes most, a sheet per customer with limits flagged, and every entry. Headings follow the app's language. This needs the BoliKhata server (below) and an Anthropic API key.
+- **Your data stays on the phone.** It can be backed up to a file, restored, and exported to CSV for Excel. No account and no tracking. Only a monthly report sends anything out: that month's names and amounts go to Claude (phone numbers do not).
 
 ## Run it
 
-```bash
-docker compose up --build
+For the monthly report, put an Anthropic API key (from the [Claude Console](https://console.anthropic.com)) in `.env`:
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-Open **http://localhost:3000** in Google Chrome. No API keys, accounts or `.env` file are needed.
+Then either:
 
-Without Docker, any static file server works:
+```bash
+npm install && npm start          # http://localhost:3000
+docker compose up --build         # http://localhost:3000 (nginx + the report server)
+```
+
+Everything except the monthly report also works from any static file server, with no key:
 
 ```bash
 python3 -m http.server 3000 --directory docs
@@ -61,7 +69,7 @@ Use **More → Demo tools** to run these without speaking, or say them:
 
 ## How it works
 
-Plain HTML, CSS and JavaScript modules, served as static files. There is no build step. The only third-party code is a small QR code generator ([qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT licence) in `docs/vendor/`.
+Plain HTML, CSS and JavaScript modules, served as static files, plus a small Node server for the monthly report (its only dependency is the Anthropic SDK). There is no build step. The only third-party code is a small QR code generator ([qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT licence) in `docs/vendor/`.
 
 | File | Job |
 |---|---|
@@ -71,6 +79,8 @@ Plain HTML, CSS and JavaScript modules, served as static files. There is no buil
 | `docs/js/ledger.js` | Customers, entries, balances, totals, backup and restore (localStorage) |
 | `docs/js/i18n.js` | Every message in English and Hindi |
 | `docs/js/speech.js` | Speech output for replies, with an English fallback voice |
+| `docs/js/report.js` | The month's numbers for the Excel report (opening and closing balances, entries) |
+| `server/index.js`, `server/report.js` | Serves the app and makes the monthly report: Claude (`claude-opus-5-5`) with the `xlsx` Agent Skill in its code-execution sandbox; the workbook comes back through the Files API |
 | `docs/js/share.js`, `qr.js` | UPI payment links, statement links, QR drawing |
 | `docs/statement.html`, `js/statement.js` | The customer's read-only statement page |
 | `docs/js/ui.js`, `app.js` | Screens and event wiring |
@@ -85,6 +95,7 @@ npm test   # Node 22+, no install needed
 ## Known limits
 
 - Voice needs [Wispr Flow](https://wisprflow.ai) installed on the phone or computer; the app itself has no microphone. Dictation needs internet; the app and typed entries work offline.
+- The monthly report needs internet, the BoliKhata server and an Anthropic API key, and each report is a paid Claude API call. It takes a minute or two. Claude writes the workbook, so check its figures against the app before relying on them; the app's own numbers are the record.
 - Only Hindi and English: Wispr Flow cannot detect Bengali from speech alone, and its docs do not mention Kannada, so those languages were removed.
 - Hindi that Wispr Flow writes in Latin letters (Hinglish, *“Abdul ka kitna baaki”*) is understood, but the reply comes in English, because the reply language follows the script.
 - Spoken replies need a Hindi voice on the phone (Android: *Settings → Text-to-speech → Google → Install voice data*). Without one, the app speaks the English version.

@@ -2,3 +2,5 @@
 tests
 *.md
 *.pdf
+node_modules
+.env

@@ -3,4 +3,14 @@ services:
     build: .
     ports:
       - "3000:80"
+    depends_on:
+      - report
+    restart: unless-stopped
+
+  # Monthly Excel reports with Claude. Holds the Anthropic API key, so it never reaches the browser.
+  report:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    env_file: .env
     restart: unless-stopped

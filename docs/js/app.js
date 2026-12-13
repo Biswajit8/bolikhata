@@ -6,6 +6,7 @@ import { createView, confirmDialog, toast } from './ui.js';
 import { qrSvg } from './qr.js';
 import { isUpiId, upiLink, encodeStatement, whatsappLink } from './share.js';
 import { t, LANGUAGES, amount } from './i18n.js';
+import { monthReport } from './report.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS_KEY = 'bolikhata.settings';
@@ -297,8 +298,9 @@ $('shop-name').addEventListener('change', (event) => {
   rerender();
 });
 
-function download(filename, type, text) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+// content: text or a Blob.
+function download(filename, type, content) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const link = Object.assign(document.createElement('a'), { href: url, download: filename });
   document.body.append(link);
   link.click();
@@ -330,6 +332,42 @@ $('export-csv').onclick = () => {
   }
   const csv = rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
   download(`bolikhata-entries-${stamp()}.csv`, 'text/csv;charset=utf-8', `﻿${csv}`);
+};
+
+// Monthly Excel report, made by Claude on the BoliKhata server. A static host (such as
+// GitHub Pages) has no server, so the section stays hidden there.
+fetch('api/report').then((r) => (r.ok ? r.json() : null)).then((info) => {
+  if (!info?.reports) return;
+  $('report-month').value = new Date().toISOString().slice(0, 7);
+  $('report-section').hidden = false;
+}).catch(() => {});
+
+$('report-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const month = $('report-month').value;
+  if (!month) return;
+  const status = $('report-status');
+  const button = $('report-make');
+  const say = (key, params) => { status.textContent = t(settings.language, key, params); };
+  button.disabled = true;
+  say('reportWorking');
+  try {
+    const body = monthReport(ledger, month, { shop: shop(), language: settings.language });
+    const reply = await fetch('api/report', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    if (!reply.ok) {
+      const { error } = await reply.json().catch(() => ({}));
+      throw new Error(error || `HTTP ${reply.status}`);
+    }
+    const file = `bolikhata-report-${month}.xlsx`;
+    download(file, reply.headers.get('content-type'), await reply.blob());
+    say('reportDone', { file });
+  } catch (error) {
+    say('reportFailed', { reason: navigator.onLine ? error.message : 'offline' });
+  } finally {
+    button.disabled = false;
+  }
 };
 
 $('backup').onclick = () => {

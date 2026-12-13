@@ -215,6 +215,16 @@
       <input type="file" id="restore-file" accept="application/json,.json" class="visually-hidden">
     </div>
 
+    <section id="report-section" hidden>
+      <h2 data-i18n="reportTitle"></h2>
+      <p class="muted" data-i18n="reportHint"></p>
+      <form id="report-form" class="inline-form">
+        <input type="month" id="report-month" required data-i18n-aria="reportMonth">
+        <button class="primary" id="report-make" data-i18n="reportMake"></button>
+      </form>
+      <p id="report-status" class="muted" role="status"></p>
+    </section>
+
     <details id="demo-tools">
       <summary data-i18n="demo"></summary>
       <p class="muted" data-i18n="demoHint"></p>
